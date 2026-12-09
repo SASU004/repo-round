@@ -1,0 +1,90 @@
+# Repo Round — Development Plan
+
+Milestones are sequential. Do not start the next milestone without instruction.
+Status: `complete` · `in progress` · `not started`.
+
+## M0 — Documentation (complete)
+
+- [x] `AGENTS.md` — agent rules, token efficiency, workflow.
+- [x] `PRODUCT.md` — purpose, users, features, MVP scope, non-goals.
+- [x] `ARCHITECTURE.md` — components, data flow, isolation, provider layer.
+- [x] `DEVELOPMENT_PLAN.md` — milestones and status.
+- [x] All four documents consistent.
+
+**Testing:** docs reviewed for consistency with `PROJECT_CONTEXT.md`.
+
+## M1 — CLI Skeleton (not started)
+
+- TypeScript + Node.js project setup; `repo-round` binary.
+- Commands `start`, `test`, `status`, `submit` as stubs.
+- Shared output/error handling and config loading.
+- No assessment logic yet.
+
+**Testing:** build passes; `repo-round --help` and each command prints a placeholder.
+
+## M2 — Repository Analysis (not started)
+
+- Detect Python project, source root, test framework, dependencies.
+- Parse source units (functions/classes) with signatures and locations.
+- Produce an analysis model consumed by later stages.
+
+**Testing:** unit tests on sample Python fixtures; detect Pytest and source roots.
+
+## M3 — Challenge Generation (not started)
+
+- Select safe, self-contained challenge targets.
+- Provider abstraction (Ollama + cloud adapters).
+- Generate incomplete implementations while preserving signatures/imports.
+- Generate assignment README.
+- Write reference solutions to the reference store only.
+
+**Testing:** stub-provider tests for target selection and stub generation; assert no
+reference code appears in candidate files.
+
+## M4 — Test Generation & Validation (not started)
+
+- Discover/reuse existing tests; generate new tests.
+- Run tests against reference implementations before accepting a challenge.
+- Reject challenges whose tests fail on reference code or pass on incomplete code.
+
+**Testing:** validation tests on fixtures; ensure tests fail on stubs and pass on reference.
+
+## M5 — Workspace & Session (not started)
+
+- Create isolated session directory and candidate copy; never modify source.
+- Handle existing session directories safely.
+- Persist `session.json` (start, deadline, state, challenges).
+- Timer, `status`, remaining-time display.
+
+**Testing:** source tree unchanged after `start`; deadline survives restart; no overwrite.
+
+## M6 — Execution & Reporting (not started)
+
+- `repo-round test` runs candidate tests with concise output.
+- `repo-round submit` evaluates and writes a report to `results/`.
+- Report includes per-challenge test outcomes, completion status, elapsed time.
+
+**Testing:** end-to-end run on a sample Python repo: generate → solve → submit → report.
+
+## M7 — Hardening (not started)
+
+- Error handling: generation failure, expiry, closed terminal, partial sessions.
+- Cross-platform checks (Windows/macOS/Linux).
+- Documentation update and release prep; verify npm name availability.
+
+**Testing:** failure-path tests; smoke test on each platform.
+
+## Current Status
+
+| Milestone | Status |
+|-----------|--------|
+| M0 Documentation | complete |
+| M1 CLI Skeleton | not started |
+| M2 Repository Analysis | not started |
+| M3 Challenge Generation | not started |
+| M4 Test Generation & Validation | not started |
+| M5 Workspace & Session | not started |
+| M6 Execution & Reporting | not started |
+| M7 Hardening | not started |
+
+Update this table at the end of each milestone.

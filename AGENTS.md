@@ -1,18 +1,24 @@
-# Repo Round - Development Instructions
+# Repo Round — Development Instructions
 
 ## Product
 
 Repo Round is a local-first CLI tool that transforms existing codebases into timed AI-assisted code-comprehension coding assessments.
 
+- Correct name: **Repo Round**. Never "Repo Run".
+- CLI command: `repo-round`.
+- MVP: CLI only, Python repositories only.
+- Editor-independent: candidates use any editor.
+
 ## Current MVP Scope
 
-- CLI only.
-- Python support initially.
 - Repository analysis.
-- Challenge generation.
+- Challenge target selection.
 - Incomplete code generation.
+- Assignment/README generation.
 - Test generation and validation.
-- Assessment timer.
+- Isolated candidate workspace.
+- Assessment timer and session management.
+- Test execution.
 - Evaluation and reporting.
 
 ## Development Rules
@@ -20,16 +26,17 @@ Repo Round is a local-first CLI tool that transforms existing codebases into tim
 1. Never modify the original user repository.
 2. Keep candidate workspace and reference solutions separate.
 3. Never expose reference implementations to candidates.
-4. Validate generated tests against original solutions.
+4. Validate generated tests against original/reference solutions.
 5. Do not introduce unnecessary dependencies.
 6. Do not implement features outside the current milestone.
 7. Avoid unnecessary architectural rewrites.
+8. No website, hosted backend, VS Code extension, accounts, or remote proctoring in the MVP.
 
 ## Token Efficiency
 
 1. Never read the entire repository unnecessarily.
 2. Inspect only files relevant to the current task.
-3. Never dump entire package-lock files or node_modules.
+3. Never dump `node_modules`, lockfiles, virtual environments or build output.
 4. Avoid repeatedly reading unchanged files.
 5. Use targeted searches instead of extensive file dumps.
 6. Keep terminal outputs concise.
@@ -44,3 +51,9 @@ Repo Round is a local-first CLI tool that transforms existing codebases into tim
 4. Run relevant tests.
 5. Report changed files and test results.
 6. Do not move to another milestone without instructions.
+
+## Reference Documents
+
+- `PRODUCT.md` — purpose, users, MVP scope.
+- `ARCHITECTURE.md` — components, data flow, isolation.
+- `DEVELOPMENT_PLAN.md` — milestones and status.

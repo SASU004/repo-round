@@ -165,6 +165,47 @@ Test-to-challenge mapping is heuristic: it uses test-name tokens and references 
 the test function body. It is intentionally conservative and does not parse assertions or
 claim that a challenge is fully covered.
 
+## Test Generation and Validation
+
+Test preparation (`src/testprep/`) runs after the reference store and assignment README are
+created, but before the staged session is published. It is deterministic and independent
+of the CLI.
+
+1. **Existing-test reuse** (`mapping.ts`) — reuses the M5 test inventory and related-test
+   mappings, deduplicates tests, and records tests that could not be assigned confidently.
+   Existing tests remain at their original paths; they are never moved, overwritten or
+   rewritten.
+2. **Deterministic generation** (`doctest.ts`, `generate.ts`) — only explicit `>>>` doctest
+   examples in selected function docstrings are converted into tests. Natural-language
+   requirements, names and implementations are not interpreted. Examples are rendered as
+   unittest modules using Python's standard `doctest` runner, and each expected result
+   records its docstring evidence. Challenges without reliable examples are reported as
+   coverage gaps instead of receiving invented assertions.
+3. **Separation** — candidate-visible generated tests are written to
+   `candidate-workspace/tests/generated/`; matching private copies and a private manifest
+   are written under `private/assessment-tests/`. Existing tests keep their original paths.
+   Generated tests are labelled as generated in metadata and never replace existing files.
+4. **Optional reference validation** (`validate.ts`) — disabled by default. When explicitly
+   enabled, each generated test is copied into two isolated temporary working directories:
+   the untouched source repository and the stubbed candidate workspace. The test runs with
+   the detected Python executable under a configurable timeout. A test is accepted only
+   when it passes against the reference and fails against the stub. Reference failures,
+   timeouts and tests that also pass against the stub are rejected and their generated files
+   are removed.
+5. **Reporting** (`prepare.ts`) — writes `results/test-generation-report.json` and a private
+   test manifest. The report records test IDs, challenge IDs, source, visibility, inputs,
+   expected output/exception, evidence, validation status, validation runs, existing-test
+   mappings, unrelated tests, coverage gaps and limitations.
+6. **Manifest metadata** — candidate-facing metadata lists accepted generated tests, the
+   report location, validation mode/outcome and limitations. It contains no reference code
+   or private paths.
+
+Validation executes project code and therefore requires an explicit opt-in through
+`testPreparation.validate`. Static analysis, workspace generation and assignment generation
+never execute the analysed repository. Validation copies are temporary and removed
+afterward; the source repository and candidate workspace are not modified. This is still a
+local practice tool, not a tamper-proof assessment environment.
+
 ## Data Flow (`repo-round start`)
 
 ```text
@@ -179,27 +220,36 @@ source repo (read-only)
    → validate transformed Python, signatures, docstrings and unrelated code
    → discover dependencies, tests and documentation
    → write candidate-facing assignment README and manifest metadata
-   → write candidate-facing assessment-manifest.json
+   → map existing tests and generate doctest-derived tests in candidate/private areas
+   → optionally validate generated tests in isolated reference and stub copies
+   → write the test-generation report and private test manifest
+   → write candidate-facing assessment-manifest.json with test metadata
    → atomically publish the session directory
 ```
 
-Test validation and the session timer are added by later milestones. `test` runs tests
-against the candidate workspace. `status` reads session metadata. `submit` runs evaluation
-and writes a report.
+Candidate test execution and the session timer are added by later milestones. `test` runs
+tests against the candidate workspace. `status` reads session metadata. `submit` runs
+evaluation and writes a report.
 
 ## Workspace Layout
 
 ```text
 repo-round-session/
-├── assessment-manifest.json       # candidate-facing challenge metadata
+├── assessment-manifest.json       # candidate-facing challenge/test metadata
+├── results/
+│   └── test-generation-report.json
 ├── candidate-workspace/           # safe copy with incomplete implementations
 │   ├── README.md                  # generated assignment instructions
-│   └── PROJECT_README.md          # preserved original README, when present
+│   ├── PROJECT_README.md          # preserved original README, when present
+│   └── tests/generated/           # generated tests visible to the candidate
 └── private/
-    └── reference-solutions/       # never candidate-visible
-        ├── manifest.json          # challenge → reference mapping
-        ├── files/                 # complete original source files
-        └── challenges/            # exact per-challenge implementation snippets
+    ├── reference-solutions/       # never candidate-visible
+    │   ├── manifest.json          # challenge → reference mapping
+    │   ├── files/                 # complete original source files
+    │   └── challenges/            # exact per-challenge implementation snippets
+    └── assessment-tests/          # private copies of generated tests
+        ├── manifest.json
+        └── test_rr_*.py
 ```
 
 - The session directory lives beside the source project, never inside it.
@@ -207,6 +257,7 @@ repo-round-session/
 - Reference implementations must never be copied into `candidate-workspace`.
 - A plain safe copy is used; Git history is not copied and no worktree is created.
 - Candidate-facing files expose stubs and metadata, not reference code.
+- Rejected generated tests are removed from both candidate and private test directories.
 
 ## Isolation Guarantees
 
@@ -220,7 +271,10 @@ repo-round-session/
 - Git history, virtual environments, dependency directories, symlinks and common secret
   files are excluded from the candidate workspace.
 - Session publication is atomic; failed generation leaves no published session.
-- Tests are validated against reference code before the round is presented (later milestone).
+- Generated tests are validated against reference code only when validation is explicitly
+  enabled; validation runs in temporary copies and does not execute during static analysis.
+- Rejected generated tests are removed from the candidate workspace, and private test copies
+  stay outside it.
 - No remote service required; everything runs locally.
 - This is a local practice tool, not a tamper-proof assessment environment.
 
@@ -262,9 +316,11 @@ would require a remote evaluator, which is out of scope.
 
 1. Workspace isolation: plain copy vs Git worktree across Windows/macOS/Linux.
 2. Dependency handling: reuse user environment vs create a candidate virtualenv.
-3. Reuse existing tests vs generate new ones, and validation strictness.
-4. Default LLM provider and configuration UX, including whether LLM assignment text is
+3. Generated-test scope beyond explicit doctest examples, including natural-language or
+   LLM-assisted specification extraction.
+4. Validation strictness, framework-specific runners and timeout defaults.
+5. Default LLM provider and configuration UX, including whether LLM assignment text is
    offered alongside the deterministic version.
-5. Behaviour on generation failure, expiry, closed terminal and existing session.
-6. Initial report contents and whether scoring beyond objective test results is justified.
-7. Test-to-challenge mapping beyond name/source heuristics.
+6. Behaviour on generation failure, expiry, closed terminal and existing session.
+7. Initial report contents and whether scoring beyond objective test results is justified.
+8. Test-to-challenge mapping beyond name/source heuristics.

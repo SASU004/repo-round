@@ -91,18 +91,25 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 - [x] Add descriptions, assignment path, test inventory/framework and selection configuration to the manifest.
 - [x] Prevent reference implementations, private paths and absolute machine paths from appearing in the README.
 - [x] Fixture tests for README generation, docstrings/annotations, missing information, test discovery/mapping, framework detection, Markdown validity, source immutability and leakage.
-- Deferred: LLM-generated assignment text and new test generation.
+- Deferred: LLM-generated assignment text.
 
 **Testing:** `tests/assignment.test.ts` plus the existing analysis/selection/generation/CLI suites; `npm test` passes 46/48 (2 platform-specific tests skipped on Windows).
 
-## M6 — Test Generation & Validation (not started)
+## M6 — Test Generation & Validation (complete)
 
-- Discover/reuse existing tests; generate new tests where existing coverage is insufficient.
-- Run tests against reference implementations before accepting a challenge.
-- Reject challenges whose tests fail on reference code or pass on incomplete code.
-- Keep generated tests and reference solutions outside the candidate workspace until validation succeeds.
+- [x] Reuse existing test discovery and related-test mapping; report ambiguous/unrelated tests without moving or overwriting existing files.
+- [x] Generate deterministic additional tests only from explicit doctest examples in selected docstrings.
+- [x] Record normal, boundary, empty and exception examples when they are documented; report coverage gaps where generation is unsafe.
+- [x] Keep candidate-visible generated tests, private generated copies and existing tests separate.
+- [x] Validate generated tests in isolated temporary copies against reference and stub implementations, with configurable timeout.
+- [x] Reject tests that fail against the reference, time out, or also pass against the incomplete stub; remove rejected files.
+- [x] Require explicit opt-in before executing project code; never execute during static analysis or workspace generation.
+- [x] Write structured test metadata, validation runs, coverage-gap/limitation report and private test manifest.
+- [x] Add accepted generated tests, report location, validation outcome and limitations to the candidate-facing manifest.
+- [x] Fixture tests for reuse/mapping, doctest generation, missing information, validation rejection, timeout, visibility separation, leakage and source immutability.
+- Deferred: natural-language/LLM test inference beyond doctests, additional framework-specific runners and candidate test execution.
 
-**Testing:** validation tests on fixtures; ensure tests fail on stubs and pass on reference.
+**Testing:** `tests/testprep.test.ts` plus the existing analysis/selection/assignment/generation/CLI suites; `npm test` passes 50/52 (2 platform-specific tests skipped on Windows).
 
 ## M7 — Workspace & Session (not started)
 
@@ -139,7 +146,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M3 Challenge Selection | complete |
 | M4 Challenge Generation | complete |
 | M5 Assignment Generation | complete |
-| M6 Test Generation & Validation | not started |
+| M6 Test Generation & Validation | complete |
 | M7 Workspace & Session | not started |
 | M8 Execution & Reporting | not started |
 | M9 Hardening | not started |

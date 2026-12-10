@@ -6,6 +6,10 @@ import {
   TestingMetadata,
 } from "../assignment/types";
 import {
+  TestGenerationMetadata,
+  TestPreparationOptions,
+} from "../testprep/types";
+import {
   Candidate,
   SelectionConfig,
   SelectionReport,
@@ -20,7 +24,8 @@ export type GenerationErrorCode =
   | "output-inside-repository"
   | "transform-failed"
   | "workspace-failed"
-  | "assignment-failed";
+  | "assignment-failed"
+  | "test-preparation-failed";
 
 export class GenerationError extends Error {
   constructor(
@@ -45,6 +50,11 @@ export interface GenerateAssessmentOptions {
   pythonPath?: string;
   /** Additional repository-relative exclusions for the candidate copy. */
   excludePatterns?: string[];
+  /**
+   * Test preparation and optional reference validation. Validation is
+   * disabled unless `validate: true` is supplied explicitly.
+   */
+  testPreparation?: TestPreparationOptions;
 }
 
 export interface SourceLocation {
@@ -91,6 +101,7 @@ export interface AssessmentManifest {
   assignment: AssignmentInfo;
   testing: TestingMetadata;
   configuration: AssignmentConfiguration;
+  testGeneration: TestGenerationMetadata;
   challenges: ManifestChallenge[];
 }
 
@@ -126,8 +137,10 @@ export interface AssessmentGenerationResult {
   manifestPath: string;
   referenceManifestPath: string;
   assignmentPath: string;
+  testGenerationReportPath: string;
   manifest: AssessmentManifest;
   referenceManifest: ReferenceManifest;
+  testGeneration: TestGenerationMetadata;
   challenges: GeneratedChallenge[];
   copiedFiles: number;
   excludedFiles: string[];

@@ -8,6 +8,7 @@ import {
   TestingMetadata,
 } from "../assignment/types";
 import { Candidate } from "../selection";
+import { TestGenerationMetadata } from "../testprep/types";
 import {
   AssessmentManifest,
   ManifestChallenge,
@@ -35,6 +36,7 @@ export interface AssignmentManifestInput {
   testing: TestingMetadata;
   configuration: AssignmentConfiguration;
   descriptions: Record<string, ChallengeDescription>;
+  testGeneration: TestGenerationMetadata;
 }
 
 export function buildAssessmentManifest(
@@ -97,6 +99,7 @@ export function buildAssessmentManifest(
     assignment: assignment.info,
     testing: assignment.testing,
     configuration: assignment.configuration,
+    testGeneration: assignment.testGeneration,
     challenges: manifestChallenges,
   };
 }

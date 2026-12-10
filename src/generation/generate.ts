@@ -11,6 +11,8 @@ import { FunctionInfo, RepositoryAnalysis, isTestFile } from "../analysis";
 import { buildAssignment } from "../assignment";
 import { AssignmentBuildResult } from "../assignment/types";
 import { selectChallenges } from "../selection";
+import { prepareAssessmentTests } from "../testprep";
+import { TestPreparationResult } from "../testprep/types";
 import { buildAssessmentManifest, challengeIdFor } from "./manifest";
 import { transformPythonSources } from "./pythonTransform";
 import { storeReferenceSolutions } from "./reference";
@@ -223,19 +225,6 @@ export function generateAssessment(
       );
     }
 
-    const manifest = buildAssessmentManifest(
-      analysis,
-      assessmentId,
-      generatedAt,
-      manifestInputs,
-      {
-        info: assignment.info,
-        testing: assignment.testing,
-        configuration: assignment.configuration,
-        descriptions: assignment.descriptions,
-      },
-    );
-
     const references = storeReferenceSolutions(
       repositoryRoot,
       referenceRoot,
@@ -259,6 +248,45 @@ export function generateAssessment(
           referenceCode: change.referenceCode,
         };
       }),
+    );
+
+    let testPreparation: TestPreparationResult;
+    try {
+      testPreparation = prepareAssessmentTests({
+        analysis,
+        candidateWorkspace,
+        sessionDirectory: stagingDirectory,
+        assessmentId,
+        generatedAt,
+        challenges: prepared.map(({ candidate, challengeId }) => ({
+          challengeId,
+          function: candidate.function,
+        })),
+        testing: assignment.testing,
+        descriptions: assignment.descriptions,
+        options: options.testPreparation,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new GenerationError(
+        "test-preparation-failed",
+        `Could not prepare assessment tests: ${message}`,
+        error,
+      );
+    }
+
+    const manifest = buildAssessmentManifest(
+      analysis,
+      assessmentId,
+      generatedAt,
+      manifestInputs,
+      {
+        info: assignment.info,
+        testing: assignment.testing,
+        configuration: assignment.configuration,
+        descriptions: assignment.descriptions,
+        testGeneration: testPreparation.metadata,
+      },
     );
 
     const manifestPath = join(stagingDirectory, "assessment-manifest.json");
@@ -285,8 +313,10 @@ export function generateAssessment(
         "candidate-workspace",
         "README.md",
       ),
+      testGenerationReportPath: finalPath(testPreparation.reportPath),
       manifest,
       referenceManifest: references.manifest,
+      testGeneration: testPreparation.metadata,
       challenges: prepared.map(({ candidate, challengeId }, index) => ({
         challengeId,
         candidate,

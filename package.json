@@ -1,0 +1,32 @@
+{
+  "name": "repo-round",
+  "version": "0.1.0",
+  "description": "Turn an existing codebase into a timed, AI-assisted coding assessment.",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/src/index.js",
+  "bin": {
+    "repo-round": "dist/src/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
+    "start": "node dist/src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "assessment",
+    "cli",
+    "code-comprehension"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

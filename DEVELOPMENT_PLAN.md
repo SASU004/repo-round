@@ -13,14 +13,19 @@ Status: `complete` · `in progress` · `not started`.
 
 **Testing:** docs reviewed for consistency with `PROJECT_CONTEXT.md`.
 
-## M1 — CLI Skeleton (not started)
+## M1 — CLI Foundation (complete)
 
-- TypeScript + Node.js project setup; `repo-round` binary.
-- Commands `start`, `test`, `status`, `submit` as stubs.
-- Shared output/error handling and config loading.
+- [x] TypeScript + Node.js project setup; `repo-round` binary.
+- [x] `package.json`: name, version, build/test scripts, bin, entry point.
+- [x] Source structure: `src/index.ts`, `src/cli/commands.ts`, `tests/`.
+- [x] `--help`, `--version` and command registry.
+- [x] `start`, `test`, `status`, `submit` placeholders.
+- [x] TypeScript compilation and automated CLI tests.
+- [x] CLI executable locally after `npm run build`.
 - No assessment logic yet.
 
-**Testing:** build passes; `repo-round --help` and each command prints a placeholder.
+**Testing:** build passes; `--help`, `--version` and all four commands verified;
+`npm test` passes 9/9.
 
 ## M2 — Repository Analysis (not started)
 
@@ -79,7 +84,7 @@ reference code appears in candidate files.
 | Milestone | Status |
 |-----------|--------|
 | M0 Documentation | complete |
-| M1 CLI Skeleton | not started |
+| M1 CLI Foundation | complete |
 | M2 Repository Analysis | not started |
 | M3 Challenge Generation | not started |
 | M4 Test Generation & Validation | not started |

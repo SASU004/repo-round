@@ -1,0 +1,4 @@
+node_modules/
+dist/
+repo-round-session/
+*.log

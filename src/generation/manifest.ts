@@ -1,0 +1,77 @@
+import { createHash } from "crypto";
+import { basename } from "path";
+import { FunctionInfo, RepositoryAnalysis } from "../analysis";
+import { Candidate } from "../selection";
+import {
+  AssessmentManifest,
+  ManifestChallenge,
+  TransformChange,
+} from "./types";
+
+export function challengeIdFor(functionInfo: FunctionInfo): string {
+  const digest = createHash("sha256")
+    .update(
+      `${functionInfo.filePath}\u0000${functionInfo.qualifiedName}\u0000${functionInfo.startLine}`,
+    )
+    .digest("hex")
+    .slice(0, 12);
+  return `ch-${digest}`;
+}
+
+export interface ManifestChallengeInput {
+  challengeId: string;
+  candidate: Candidate;
+  change: TransformChange;
+}
+
+export function buildAssessmentManifest(
+  analysis: RepositoryAnalysis,
+  assessmentId: string,
+  generatedAt: string,
+  challenges: ManifestChallengeInput[],
+): AssessmentManifest {
+  const manifestChallenges: ManifestChallenge[] = challenges.map(
+    ({ challengeId, candidate, change }) => {
+      const functionInfo = candidate.function;
+      return {
+        challengeId,
+        filePath: functionInfo.filePath,
+        qualifiedName: functionInfo.qualifiedName,
+        functionName: functionInfo.name,
+        parentClass: functionInfo.parentClass,
+        sourceLocation: {
+          startLine: functionInfo.startLine,
+          endLine: functionInfo.endLine,
+        },
+        candidateLocation: {
+          startLine: change.candidateStartLine,
+          endLine: change.candidateEndLine,
+        },
+        signature: {
+          parameters: functionInfo.parameters,
+          returnAnnotation: functionInfo.returnAnnotation,
+          decorators: functionInfo.decorators,
+          isAsync: functionInfo.isAsync,
+        },
+        selection: {
+          score: candidate.score,
+          testEvidence: candidate.testEvidence,
+          rationale: candidate.rationale,
+        },
+      };
+    },
+  );
+
+  return {
+    schemaVersion: 1,
+    assessmentId,
+    generatedAt,
+    repository: {
+      name: basename(analysis.root) || analysis.root,
+      root: analysis.root,
+      pythonFiles: analysis.summary.pythonFiles,
+      testFiles: analysis.summary.testFiles,
+    },
+    challenges: manifestChallenges,
+  };
+}

@@ -13,6 +13,12 @@ export interface RepositoryScan {
   warnings: string[];
 }
 
+export interface RepositoryFileScan {
+  root: string;
+  files: ScannedFile[];
+  warnings: string[];
+}
+
 export interface ScanOptions {
   ignorePatterns?: string[];
 }
@@ -99,12 +105,42 @@ export function isTestFile(relativePath: string): boolean {
 }
 
 export function scanRepository(root: string, options: ScanOptions = {}): RepositoryScan {
+  const { files, warnings } = scanFiles(
+    root,
+    options,
+    (name) => name.toLowerCase().endsWith(".py"),
+  );
+
+  return {
+    root,
+    pythonFiles: files,
+    warnings,
+  };
+}
+
+/**
+ * Walks the repository using the same ignore, virtual-environment and symlink
+ * rules as analysis, returning every safe regular file.
+ */
+export function scanProjectFiles(
+  root: string,
+  options: ScanOptions = {},
+): RepositoryFileScan {
+  const { files, warnings } = scanFiles(root, options, () => true);
+  return { root, files, warnings };
+}
+
+function scanFiles(
+  root: string,
+  options: ScanOptions,
+  includeFile: (name: string) => boolean,
+): { files: ScannedFile[]; warnings: string[] } {
   const matcher = new IgnoreMatcher(readGitignore(root));
   for (const pattern of options.ignorePatterns ?? []) {
     matcher.add(pattern);
   }
 
-  const pythonFiles: ScannedFile[] = [];
+  const files: ScannedFile[] = [];
   const warnings: string[] = [];
 
   const visit = (absoluteDirectory: string, relativeDirectory: string): void => {
@@ -141,7 +177,7 @@ export function scanRepository(root: string, options: ScanOptions = {}): Reposit
         continue;
       }
 
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".py")) {
+      if (!entry.isFile() || !includeFile(entry.name)) {
         continue;
       }
 
@@ -149,7 +185,7 @@ export function scanRepository(root: string, options: ScanOptions = {}): Reposit
         continue;
       }
 
-      pythonFiles.push({
+      files.push({
         relativePath,
         absolutePath: join(absoluteDirectory, entry.name),
       });
@@ -157,7 +193,7 @@ export function scanRepository(root: string, options: ScanOptions = {}): Reposit
   };
 
   visit(root, "");
-  pythonFiles.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+  files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
 
-  return { root, pythonFiles, warnings };
+  return { files, warnings };
 }

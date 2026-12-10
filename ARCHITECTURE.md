@@ -5,8 +5,9 @@ Proposed architecture. Decisions marked **Open** are not final.
 ## Overview
 
 Repo Round is a TypeScript + Node.js CLI. It analyses a Python repository and produces
-an isolated, incomplete assessment workspace plus tests and instructions. The original
-repository is read-only input.
+an isolated, incomplete assessment workspace plus metadata. Assignment instructions,
+tests and timing are added by later milestones. The original repository is read-only
+input.
 
 The CLI implementation language is independent of the assessed language.
 
@@ -17,7 +18,7 @@ The CLI implementation language is independent of the assessed language.
 3. **Python source analyser** — scans files in TypeScript and parses them with Python's built-in `ast` module in a read-only subprocess. Target code is never imported or executed. Records functions, methods, parameters, docstrings, imports and per-function selection metadata (complexity, dependencies, calls, decorators, stub status).
 4. **Challenge target selector** — modular identification, filtering, scoring and deterministic selection of self-contained, testable units; produces a reusable selection report.
 5. **LLM provider abstraction** — interchangeable providers behind one interface.
-6. **Challenge generator** — produces incomplete implementations and assignment text.
+6. **Challenge generator** — deterministically copies a safe candidate workspace, replaces selected bodies with stubs, preserves originals in a private reference store and writes the assessment manifest.
 7. **Test engine** — discovers/reuses tests, generates new ones, validates them.
 8. **Workspace isolation layer** — creates the candidate copy and reference store.
 9. **Session manager + timer** — persists metadata, computes remaining time.
@@ -92,6 +93,44 @@ duplicate keys, and enforces `maxPerFile` (default 1) to avoid correlated challe
 one module. Repositories with too few eligible candidates return fewer selections and an
 explanatory message.
 
+## Challenge Generation
+
+The generator is a library under `src/generation/`, independent of the CLI. It consumes
+the existing `RepositoryAnalysis` and `SelectionReport`; it does not re-analyse the
+repository or reimplement Python parsing in TypeScript.
+
+Pipeline:
+
+1. **Selection validation** (`generate.ts`) — every selected candidate must belong to the
+   analysis, be eligible, be outside test files and be unique.
+2. **Workspace copy** (`workspace.ts`) — reuses `scanProjectFiles` for `.gitignore`,
+   generated-directory, virtual-environment and symlink handling. All safe regular files
+   are copied, including project configuration and `requirements.txt`; Git history,
+   dependency directories and virtual environments are skipped. Common secret files
+   (`.env`, credential files, private keys) are excluded, while `.env.example` is retained.
+3. **Reference preservation** (`reference.ts`) — the untouched original source file is
+   copied to `private/reference-solutions/files/`, an exact per-challenge implementation
+   snippet is written to `private/reference-solutions/challenges/`, and a private mapping
+   manifest records challenge ID, source file, qualified name and locations.
+4. **Source transformation** (`python/source_transformer.py`, `pythonTransform.ts`) —
+   Python's AST locates selected functions by qualified name and analysed line range. Only
+   the body after any docstring is replaced with
+   `raise NotImplementedError("Implement <qualified name>")`. Signatures, parameter
+   annotations, return annotations, decorators, docstrings, imports and unrelated code are
+   retained. The transformer rejects inline bodies, unknown or ambiguous targets,
+   overlapping targets, stale locations and any change to unselected functions. The
+   transformed file must parse and must retain the original signature and docstring.
+5. **Assessment manifest** (`manifest.ts`) — candidate-facing metadata only: assessment
+   ID, timestamp, repository summary and selected challenges with source/candidate
+   locations, signatures and selection rationale. It contains no reference paths or code.
+6. **Atomic publication** — the session is built in a sibling staging directory and
+   renamed into place only after every file validates. Existing output directories are
+   never overwritten; failures remove the staging directory.
+
+Selected functions and methods can share a file. Transformations are applied from the
+bottom of each file upwards, so earlier edits do not invalidate later source locations.
+Nested targets are not produced by the analyser and are rejected rather than transformed.
+
 ## Data Flow (`repo-round start`)
 
 ```text
@@ -99,39 +138,50 @@ source repo (read-only)
    → scan/detect
    → analyse source units
    → select challenge targets
-   → LLM generates incomplete code + instructions + tests
-   → write reference solutions to reference store
-   → validate tests against reference implementations
-   → create candidate workspace (incomplete code only)
-   → write session metadata (start time, deadline, state)
-   → start timer / announce ready
+   → stage session directory beside the repository
+   → copy safe project files to candidate-workspace
+   → preserve original files and challenge snippets under private/
+   → AST-replace selected bodies with NotImplementedError stubs
+   → validate transformed Python, signatures, docstrings and unrelated code
+   → write candidate-facing assessment-manifest.json
+   → atomically publish the session directory
 ```
 
-`test` runs tests against the candidate workspace. `status` reads session metadata.
-`submit` runs evaluation and writes a report.
+Assignment README generation, test validation and the session timer are added by later
+milestones. `test` runs tests against the candidate workspace. `status` reads session
+metadata. `submit` runs evaluation and writes a report.
 
 ## Workspace Layout
 
 ```text
 repo-round-session/
-├── README.md              # candidate-facing assignment
-├── assessment.json        # challenge + test metadata
-├── candidate-workspace/   # copy with incomplete implementations
-├── reference/             # original implementations (NOT candidate-visible)
-└── results/               # test output and reports
+├── assessment-manifest.json       # candidate-facing challenge metadata
+├── candidate-workspace/           # safe copy with incomplete implementations
+└── private/
+    └── reference-solutions/       # never candidate-visible
+        ├── manifest.json          # challenge → reference mapping
+        ├── files/                 # complete original source files
+        └── challenges/            # exact per-challenge implementation snippets
 ```
 
 - The session directory lives beside the source project, never inside it.
-- If a session directory already exists, create a uniquely named session or ask — never silently overwrite.
+- An existing session directory is refused, not silently overwritten.
 - Reference implementations must never be copied into `candidate-workspace`.
-- Git worktree vs plain copy is **Open**; choose the safest cross-platform option.
+- A plain safe copy is used; Git history is not copied and no worktree is created.
+- Candidate-facing files expose stubs and metadata, not reference code.
 
 ## Isolation Guarantees
 
 - Source repository is only read.
 - Candidate workspace and reference store are separate directories.
-- Tests are validated against reference code before the round is presented.
+- Reference files are copied from the untouched source, not from the candidate copy.
+- Candidate-facing manifests contain no reference paths or implementations.
+- Git history, virtual environments, dependency directories, symlinks and common secret
+  files are excluded from the candidate workspace.
+- Session publication is atomic; failed generation leaves no published session.
+- Tests are validated against reference code before the round is presented (later milestone).
 - No remote service required; everything runs locally.
+- This is a local practice tool, not a tamper-proof assessment environment.
 
 ## LLM Provider Abstraction
 

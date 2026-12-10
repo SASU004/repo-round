@@ -57,16 +57,26 @@ Status: `complete` · `in progress` · `not started`.
 **Testing:** `tests/selection.test.ts` plus the existing analysis/CLI suites; `npm test`
 passes 31/33 (2 platform-specific tests skipped on Windows).
 
-## M4 — Challenge Generation (not started)
+## M4 — Challenge Generation (complete)
 
-- Confirm the repository's test framework and dependency setup for later test execution.
-- Provider abstraction (Ollama + cloud adapters).
-- Generate incomplete implementations while preserving signatures/imports.
-- Generate assignment README.
-- Write reference solutions to the reference store only.
+- [x] Reuse Milestone 2 analysis and Milestone 3 selection without re-parsing in TypeScript.
+- [x] Create a session directory outside the source repository and refuse overwrites.
+- [x] Copy a safe candidate workspace using existing ignore, virtual-environment and symlink rules.
+- [x] Exclude Git history, dependency directories, virtual environments and common secret files.
+- [x] Preserve project structure and relevant configuration files.
+- [x] Replace selected function and method bodies with `NotImplementedError` stubs via Python AST positions.
+- [x] Preserve names, signatures, parameter/return annotations, decorators, docstrings, imports and unrelated code.
+- [x] Support multiple selected functions per file and class methods at their original indentation.
+- [x] Reject inline bodies, stale/unknown targets, nested targets, duplicate targets and unsafe transformations.
+- [x] Validate transformed files with Python parsing plus signature, docstring and unrelated-function checks.
+- [x] Preserve complete original files and exact challenge snippets under `private/reference-solutions/`.
+- [x] Write a candidate-facing `assessment-manifest.json` without reference paths or implementations.
+- [x] Publish atomically: stage the session first and rename only after validation.
+- [x] Fixture tests for workspace contents, stubs, signatures, decorators, docstrings, class methods, shared files, unsafe targets, syntax, source immutability, references and existing suites.
+- Deferred: provider abstraction, assignment README and generated tests.
 
-**Testing:** stub-provider tests for target selection and stub generation; assert no
-reference code appears in candidate files.
+**Testing:** `tests/generation.test.ts` plus the existing analysis/selection/CLI suites;
+`npm test` passes 40/42 (2 platform-specific tests skipped on Windows).
 
 ## M5 — Test Generation & Validation (not started)
 
@@ -78,8 +88,8 @@ reference code appears in candidate files.
 
 ## M6 — Workspace & Session (not started)
 
-- Create isolated session directory and candidate copy; never modify source.
-- Handle existing session directories safely.
+- Adopt a generated assessment session and persist session state.
+- Handle existing or stale sessions safely; never overwrite candidate work.
 - Persist `session.json` (start, deadline, state, challenges).
 - Timer, `status`, remaining-time display.
 
@@ -109,7 +119,7 @@ reference code appears in candidate files.
 | M1 CLI Foundation | complete |
 | M2 Repository Analysis | complete |
 | M3 Challenge Selection | complete |
-| M4 Challenge Generation | not started |
+| M4 Challenge Generation | complete |
 | M5 Test Generation & Validation | not started |
 | M6 Workspace & Session | not started |
 | M7 Execution & Reporting | not started |

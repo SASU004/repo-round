@@ -1,0 +1,157 @@
+import { PythonParameter } from "../analysis";
+import {
+  Candidate,
+  SelectionConfig,
+  SelectionReport,
+  TestEvidence,
+} from "../selection";
+
+export type GenerationErrorCode =
+  | "no-challenges"
+  | "invalid-selection"
+  | "test-file-target"
+  | "output-exists"
+  | "output-inside-repository"
+  | "transform-failed"
+  | "workspace-failed";
+
+export class GenerationError extends Error {
+  constructor(
+    readonly code: GenerationErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "GenerationError";
+  }
+}
+
+export interface GenerateAssessmentOptions {
+  /** Precomputed Milestone 3 report. Reused when provided. */
+  selectionReport?: SelectionReport;
+  /** Selection options used when no report is supplied. */
+  selection?: SelectionConfig;
+  /** Defaults to a `repo-round-session` directory beside the repository. */
+  outputDirectory?: string;
+  assessmentId?: string;
+  generatedAt?: string;
+  pythonPath?: string;
+  /** Additional repository-relative exclusions for the candidate copy. */
+  excludePatterns?: string[];
+}
+
+export interface SourceLocation {
+  startLine: number;
+  endLine: number;
+}
+
+export interface ChallengeSignature {
+  parameters: PythonParameter[];
+  returnAnnotation: string | null;
+  decorators: string[];
+  isAsync: boolean;
+}
+
+export interface ManifestChallenge {
+  challengeId: string;
+  filePath: string;
+  qualifiedName: string;
+  functionName: string;
+  parentClass: string | null;
+  sourceLocation: SourceLocation;
+  candidateLocation: SourceLocation;
+  signature: ChallengeSignature;
+  selection: {
+    score: number;
+    testEvidence: TestEvidence;
+    rationale: string[];
+  };
+}
+
+export interface AssessmentManifest {
+  schemaVersion: 1;
+  assessmentId: string;
+  generatedAt: string;
+  repository: {
+    name: string;
+    root: string;
+    pythonFiles: number;
+    testFiles: number;
+  };
+  challenges: ManifestChallenge[];
+}
+
+export interface ReferenceEntry {
+  challengeId: string;
+  filePath: string;
+  qualifiedName: string;
+  sourceLocation: SourceLocation;
+  candidateLocation: SourceLocation;
+  referenceFile: string;
+  referenceSnippet: string;
+}
+
+export interface ReferenceManifest {
+  schemaVersion: 1;
+  assessmentId: string;
+  generatedAt: string;
+  references: ReferenceEntry[];
+}
+
+export interface GeneratedChallenge {
+  challengeId: string;
+  candidate: Candidate;
+  manifest: ManifestChallenge;
+  referenceFilePath: string;
+  referenceSnippetPath: string;
+}
+
+export interface AssessmentGenerationResult {
+  sessionDirectory: string;
+  candidateWorkspace: string;
+  privateDirectory: string;
+  manifestPath: string;
+  referenceManifestPath: string;
+  manifest: AssessmentManifest;
+  referenceManifest: ReferenceManifest;
+  challenges: GeneratedChallenge[];
+  copiedFiles: number;
+  excludedFiles: string[];
+  warnings: string[];
+}
+
+export interface TransformTarget {
+  challengeId: string;
+  filePath: string;
+  qualifiedName: string;
+  startLine: number;
+  endLine: number;
+}
+
+export interface TransformChange {
+  challengeId: string;
+  qualifiedName: string;
+  sourceStartLine: number;
+  sourceEndLine: number;
+  candidateStartLine: number;
+  candidateEndLine: number;
+  referenceCode: string;
+}
+
+export interface TransformErrorDetail {
+  filePath?: string;
+  qualifiedName?: string | null;
+  challengeId?: string | null;
+  code?: string;
+  message: string;
+}
+
+export interface TransformedFile {
+  path: string;
+  changes: TransformChange[];
+}
+
+export interface TransformResult {
+  files: TransformedFile[];
+  errors: TransformErrorDetail[];
+}

@@ -8,10 +8,26 @@ and writes JSON to stdout.
 """
 
 import ast
+import builtins
 import json
 import os
 import sys
 import tokenize
+
+BUILTIN_NAMES = set(dir(builtins))
+
+DECISION_NODES = (
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.Try,
+    ast.IfExp,
+    ast.BoolOp,
+    ast.comprehension,
+)
+if hasattr(ast, "Match"):
+    DECISION_NODES = DECISION_NODES + (ast.Match,)
 
 
 def annotation_text(node):
@@ -80,9 +96,116 @@ def parameters(arguments):
     return result
 
 
+def decorator_names(node):
+    names = []
+    for decorator in getattr(node, "decorator_list", []):
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        text = annotation_text(target)
+        if text:
+            names.append(text)
+    return names
+
+
+def local_names(node):
+    names = {parameter["name"] for parameter in parameters(node.args)}
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            names.add(child.id)
+    return names
+
+
+def dependency_names(node, local_names_set):
+    names = set()
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Name) or not isinstance(child.ctx, ast.Load):
+            continue
+        name = child.id
+        if name in local_names_set or name in BUILTIN_NAMES or name in {"self", "cls"}:
+            continue
+        names.add(name)
+    return sorted(names)
+
+
+def call_names(node, local_names_set):
+    names = set()
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Call):
+            continue
+        text = annotation_text(child.func)
+        if not text:
+            continue
+        root = text.split(".", 1)[0]
+        if root in BUILTIN_NAMES or root in local_names_set or root in {"self", "cls"}:
+            continue
+        names.add(text)
+    return sorted(names)
+
+
+def is_docstring_statement(statement):
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and isinstance(statement.value.value, str)
+    )
+
+
+def is_ellipsis_statement(statement):
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and statement.value.value is Ellipsis
+    )
+
+
+def body_statement_count(node):
+    count = 0
+    for statement in node.body:
+        for child in ast.walk(statement):
+            if not isinstance(child, ast.stmt):
+                continue
+            if (
+                is_docstring_statement(child)
+                or isinstance(child, ast.Pass)
+                or is_ellipsis_statement(child)
+            ):
+                continue
+            count += 1
+    return count
+
+
+def is_stub(node):
+    meaningful = [
+        statement
+        for statement in node.body
+        if not is_docstring_statement(statement)
+        and not isinstance(statement, ast.Pass)
+        and not is_ellipsis_statement(statement)
+    ]
+
+    if not meaningful:
+        return True
+
+    if len(meaningful) == 1:
+        statement = meaningful[0]
+        if isinstance(statement, ast.Raise):
+            return "NotImplementedError" in (annotation_text(statement.exc) or "")
+        if isinstance(statement, ast.Return):
+            return statement.value is None or (
+                isinstance(statement.value, ast.Constant)
+                and statement.value.value is None
+            )
+
+    return False
+
+
+def complexity(node):
+    return 1 + sum(1 for child in ast.walk(node) if isinstance(child, DECISION_NODES))
+
+
 def function_info(node, file_path, parent_class):
     end_line = getattr(node, "end_lineno", None) or node.lineno
     qualified_name = f"{parent_class}.{node.name}" if parent_class else node.name
+    local_names_set = local_names(node)
 
     return {
         "filePath": file_path,
@@ -95,6 +218,13 @@ def function_info(node, file_path, parent_class):
         "startLine": node.lineno,
         "endLine": end_line,
         "bodySize": end_line - node.lineno + 1,
+        "decorators": decorator_names(node),
+        "isAsync": isinstance(node, ast.AsyncFunctionDef),
+        "isStub": is_stub(node),
+        "complexity": complexity(node),
+        "bodyStatementCount": body_statement_count(node),
+        "dependencies": dependency_names(node, local_names_set),
+        "calls": call_names(node, local_names_set),
     }
 
 

@@ -16,6 +16,17 @@ export interface FunctionInfo {
   startLine: number;
   endLine: number;
   bodySize: number;
+  decorators: string[];
+  isAsync: boolean;
+  isStub: boolean;
+  /** Approximate cyclomatic complexity: 1 + decision points in the body. */
+  complexity: number;
+  /** Executable statements, excluding docstrings, `pass` and `...`. */
+  bodyStatementCount: number;
+  /** External names referenced by the body (locals, `self`, builtins excluded). */
+  dependencies: string[];
+  /** Called callables excluding locals, `self`/`cls` and builtins. */
+  calls: string[];
 }
 
 export interface ClassInfo {

@@ -202,6 +202,22 @@ def complexity(node):
     return 1 + sum(1 for child in ast.walk(node) if isinstance(child, DECISION_NODES))
 
 
+def signature_text(node):
+    """Return a canonical one-line signature without decorators."""
+    try:
+        arguments = ast.unparse(node.args)
+    except Exception:
+        arguments = ", ".join(
+            parameter["name"] for parameter in parameters(node.args)
+        )
+    prefix = "async def " if isinstance(node, ast.AsyncFunctionDef) else "def "
+    result = f"{prefix}{node.name}({arguments})"
+    returns = annotation_text(node.returns)
+    if returns:
+        result += f" -> {returns}"
+    return result
+
+
 def function_info(node, file_path, parent_class):
     end_line = getattr(node, "end_lineno", None) or node.lineno
     qualified_name = f"{parent_class}.{node.name}" if parent_class else node.name
@@ -214,6 +230,7 @@ def function_info(node, file_path, parent_class):
         "parentClass": parent_class,
         "parameters": parameters(node.args),
         "returnAnnotation": annotation_text(node.returns),
+        "signature": signature_text(node),
         "docstring": ast.get_docstring(node),
         "startLine": node.lineno,
         "endLine": end_line,

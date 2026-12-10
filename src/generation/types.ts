@@ -1,5 +1,11 @@
 import { PythonParameter } from "../analysis";
 import {
+  AssignmentConfiguration,
+  AssignmentInfo,
+  ChallengeDescription,
+  TestingMetadata,
+} from "../assignment/types";
+import {
   Candidate,
   SelectionConfig,
   SelectionReport,
@@ -13,7 +19,8 @@ export type GenerationErrorCode =
   | "output-exists"
   | "output-inside-repository"
   | "transform-failed"
-  | "workspace-failed";
+  | "workspace-failed"
+  | "assignment-failed";
 
 export class GenerationError extends Error {
   constructor(
@@ -46,6 +53,8 @@ export interface SourceLocation {
 }
 
 export interface ChallengeSignature {
+  /** Canonical signature text without decorators. */
+  text: string;
   parameters: PythonParameter[];
   returnAnnotation: string | null;
   decorators: string[];
@@ -61,6 +70,7 @@ export interface ManifestChallenge {
   sourceLocation: SourceLocation;
   candidateLocation: SourceLocation;
   signature: ChallengeSignature;
+  description: ChallengeDescription;
   selection: {
     score: number;
     testEvidence: TestEvidence;
@@ -78,6 +88,9 @@ export interface AssessmentManifest {
     pythonFiles: number;
     testFiles: number;
   };
+  assignment: AssignmentInfo;
+  testing: TestingMetadata;
+  configuration: AssignmentConfiguration;
   challenges: ManifestChallenge[];
 }
 
@@ -112,6 +125,7 @@ export interface AssessmentGenerationResult {
   privateDirectory: string;
   manifestPath: string;
   referenceManifestPath: string;
+  assignmentPath: string;
   manifest: AssessmentManifest;
   referenceManifest: ReferenceManifest;
   challenges: GeneratedChallenge[];

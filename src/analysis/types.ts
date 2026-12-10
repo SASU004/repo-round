@@ -12,6 +12,8 @@ export interface FunctionInfo {
   parentClass: string | null;
   parameters: PythonParameter[];
   returnAnnotation: string | null;
+  /** Canonical signature text without decorators, e.g. `def f(x: int) -> int`. */
+  signature: string;
   docstring: string | null;
   startLine: number;
   endLine: number;

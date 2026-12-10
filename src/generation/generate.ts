@@ -8,6 +8,8 @@ import {
 } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { FunctionInfo, RepositoryAnalysis, isTestFile } from "../analysis";
+import { buildAssignment } from "../assignment";
+import { AssignmentBuildResult } from "../assignment/types";
 import { selectChallenges } from "../selection";
 import { buildAssessmentManifest, challengeIdFor } from "./manifest";
 import { transformPythonSources } from "./pythonTransform";
@@ -195,11 +197,43 @@ export function generateAssessment(
         change,
       };
     });
+
+    let assignment: AssignmentBuildResult;
+    try {
+      assignment = buildAssignment({
+        analysis,
+        candidateWorkspace,
+        sessionDirectory: stagingDirectory,
+        selectionConfig: selection.config,
+        challenges: prepared.map(({ candidate, challengeId }) => ({
+          challengeId,
+          candidate,
+          candidateLocation: {
+            startLine: changes.get(challengeId)!.candidateStartLine,
+            endLine: changes.get(challengeId)!.candidateEndLine,
+          },
+        })),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new GenerationError(
+        "assignment-failed",
+        `Could not generate the assignment README: ${message}`,
+        error,
+      );
+    }
+
     const manifest = buildAssessmentManifest(
       analysis,
       assessmentId,
       generatedAt,
       manifestInputs,
+      {
+        info: assignment.info,
+        testing: assignment.testing,
+        configuration: assignment.configuration,
+        descriptions: assignment.descriptions,
+      },
     );
 
     const references = storeReferenceSolutions(
@@ -246,6 +280,11 @@ export function generateAssessment(
       privateDirectory: join(outputDirectory, "private"),
       manifestPath: join(outputDirectory, "assessment-manifest.json"),
       referenceManifestPath: finalPath(references.manifestPath),
+      assignmentPath: join(
+        outputDirectory,
+        "candidate-workspace",
+        "README.md",
+      ),
       manifest,
       referenceManifest: references.manifest,
       challenges: prepared.map(({ candidate, challengeId }, index) => ({

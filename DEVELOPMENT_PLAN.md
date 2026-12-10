@@ -73,20 +73,38 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 - [x] Write a candidate-facing `assessment-manifest.json` without reference paths or implementations.
 - [x] Publish atomically: stage the session first and rename only after validation.
 - [x] Fixture tests for workspace contents, stubs, signatures, decorators, docstrings, class methods, shared files, unsafe targets, syntax, source immutability, references and existing suites.
-- Deferred: provider abstraction, assignment README and generated tests.
+- Deferred: provider abstraction and generated tests.
 
 **Testing:** `tests/generation.test.ts` plus the existing analysis/selection/CLI suites;
 `npm test` passes 40/42 (2 platform-specific tests skipped on Windows).
 
-## M5 — Test Generation & Validation (not started)
+## M5 — Assignment Generation (complete)
 
-- Discover/reuse existing tests; generate new tests.
+- [x] Generate `README.md` inside the candidate workspace from deterministic repository metadata.
+- [x] Build structured challenge descriptions from signatures, annotations, decorators and docstrings.
+- [x] Preserve the original project README as `PROJECT_README.md` instead of destroying project documentation.
+- [x] Explicitly report when available metadata is insufficient to establish behavioural requirements.
+- [x] Discover existing tests and construct a test-file/test-function inventory.
+- [x] Detect pytest, unittest and Django test signals from configuration, imports and declared dependencies.
+- [x] Map existing tests to challenges by name and source references without claiming coverage.
+- [x] Report declared project dependencies and candidate-facing test commands.
+- [x] Add descriptions, assignment path, test inventory/framework and selection configuration to the manifest.
+- [x] Prevent reference implementations, private paths and absolute machine paths from appearing in the README.
+- [x] Fixture tests for README generation, docstrings/annotations, missing information, test discovery/mapping, framework detection, Markdown validity, source immutability and leakage.
+- Deferred: LLM-generated assignment text and new test generation.
+
+**Testing:** `tests/assignment.test.ts` plus the existing analysis/selection/generation/CLI suites; `npm test` passes 46/48 (2 platform-specific tests skipped on Windows).
+
+## M6 — Test Generation & Validation (not started)
+
+- Discover/reuse existing tests; generate new tests where existing coverage is insufficient.
 - Run tests against reference implementations before accepting a challenge.
 - Reject challenges whose tests fail on reference code or pass on incomplete code.
+- Keep generated tests and reference solutions outside the candidate workspace until validation succeeds.
 
 **Testing:** validation tests on fixtures; ensure tests fail on stubs and pass on reference.
 
-## M6 — Workspace & Session (not started)
+## M7 — Workspace & Session (not started)
 
 - Adopt a generated assessment session and persist session state.
 - Handle existing or stale sessions safely; never overwrite candidate work.
@@ -95,7 +113,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** source tree unchanged after `start`; deadline survives restart; no overwrite.
 
-## M7 — Execution & Reporting (not started)
+## M8 — Execution & Reporting (not started)
 
 - `repo-round test` runs candidate tests with concise output.
 - `repo-round submit` evaluates and writes a report to `results/`.
@@ -103,7 +121,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** end-to-end run on a sample Python repo: generate → solve → submit → report.
 
-## M8 — Hardening (not started)
+## M9 — Hardening (not started)
 
 - Error handling: generation failure, expiry, closed terminal, partial sessions.
 - Cross-platform checks (Windows/macOS/Linux).
@@ -120,9 +138,10 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M2 Repository Analysis | complete |
 | M3 Challenge Selection | complete |
 | M4 Challenge Generation | complete |
-| M5 Test Generation & Validation | not started |
-| M6 Workspace & Session | not started |
-| M7 Execution & Reporting | not started |
-| M8 Hardening | not started |
+| M5 Assignment Generation | complete |
+| M6 Test Generation & Validation | not started |
+| M7 Workspace & Session | not started |
+| M8 Execution & Reporting | not started |
+| M9 Hardening | not started |
 
 Update this table at the end of each milestone.

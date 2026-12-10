@@ -5,9 +5,9 @@ Proposed architecture. Decisions marked **Open** are not final.
 ## Overview
 
 Repo Round is a TypeScript + Node.js CLI. It analyses a Python repository and produces
-an isolated, incomplete assessment workspace plus metadata. Assignment instructions,
-tests and timing are added by later milestones. The original repository is read-only
-input.
+an isolated, incomplete assessment workspace plus candidate-facing instructions and
+metadata. Tests and timing are added by later milestones. The original repository is
+read-only input.
 
 The CLI implementation language is independent of the assessed language.
 
@@ -19,11 +19,12 @@ The CLI implementation language is independent of the assessed language.
 4. **Challenge target selector** — modular identification, filtering, scoring and deterministic selection of self-contained, testable units; produces a reusable selection report.
 5. **LLM provider abstraction** — interchangeable providers behind one interface.
 6. **Challenge generator** — deterministically copies a safe candidate workspace, replaces selected bodies with stubs, preserves originals in a private reference store and writes the assessment manifest.
-7. **Test engine** — discovers/reuses tests, generates new ones, validates them.
-8. **Workspace isolation layer** — creates the candidate copy and reference store.
-9. **Session manager + timer** — persists metadata, computes remaining time.
-10. **Evaluator** — runs tests against candidate code.
-11. **Report generator** — writes results to `results/`.
+7. **Assignment generator** — writes a deterministic candidate README from analysed signatures, docstrings, annotations, existing tests and project documentation; never infers undocumented behaviour.
+8. **Test engine** — discovers/reuses tests, generates new ones, validates them.
+9. **Workspace isolation layer** — creates the candidate copy and reference store.
+10. **Session manager + timer** — persists metadata, computes remaining time.
+11. **Evaluator** — runs tests against candidate code.
+12. **Report generator** — writes results to `results/`.
 
 CLI logic stays separate from generation logic so a future editor integration
 could reuse the core. No extension is built in the MVP.
@@ -131,6 +132,39 @@ Selected functions and methods can share a file. Transformations are applied fro
 bottom of each file upwards, so earlier edits do not invalidate later source locations.
 Nested targets are not produced by the analyser and are rejected rather than transformed.
 
+## Assignment Generation
+
+The assignment generator (`src/assignment/`) runs after stubbing and before session
+publication. It is deterministic, metadata-driven and does not use an LLM.
+
+1. **Project context** (`project.ts`) — collects declared dependencies from
+   `requirements*.txt`, `pyproject.toml`, `Pipfile` and `setup.cfg`, and inventories
+   existing Markdown documentation. Dependency versions are not resolved or installed.
+2. **Existing test discovery** (`tests.ts`) — uses the analysed test files and test
+   functions, detects pytest/unittest/Django signals from configuration, imports and
+   declared dependencies, and records the matching run command. A missing framework is
+   reported as unknown rather than guessed.
+3. **Challenge descriptions** (`describe.ts`) — derives each section from the canonical
+   signature, parameter/return annotations, decorators, function docstring, parent-class
+   docstring and related test names/source references. It does not infer behaviour from
+   names or implementations. If no meaningful docstring exists, the README explicitly
+   states that behavioural information is insufficient. Test matches are labelled as
+   potential evidence, never as coverage.
+4. **README** (`readme.ts`) — writes `candidate-workspace/README.md` with the assessment
+   title, overview, dependency/test instructions, project documentation links, one
+   actionable section per challenge, inventory of existing tests and completion
+   instructions. Absolute machine paths and reference/private paths are never rendered.
+5. **Manifest metadata** (`build.ts`, `manifest.ts`) — adds challenge descriptions,
+   assignment path, test inventory/framework/command and selection configuration to the
+   candidate-facing manifest. No reference code or private paths are added.
+6. **Original README preservation** — if the project already has a root `README.md`, it is
+   renamed inside the candidate copy to `PROJECT_README.md` (or a numbered variant) before
+   the generated assignment README is written. The source repository is untouched.
+
+Test-to-challenge mapping is heuristic: it uses test-name tokens and references inside
+the test function body. It is intentionally conservative and does not parse assertions or
+claim that a challenge is fully covered.
+
 ## Data Flow (`repo-round start`)
 
 ```text
@@ -143,13 +177,15 @@ source repo (read-only)
    → preserve original files and challenge snippets under private/
    → AST-replace selected bodies with NotImplementedError stubs
    → validate transformed Python, signatures, docstrings and unrelated code
+   → discover dependencies, tests and documentation
+   → write candidate-facing assignment README and manifest metadata
    → write candidate-facing assessment-manifest.json
    → atomically publish the session directory
 ```
 
-Assignment README generation, test validation and the session timer are added by later
-milestones. `test` runs tests against the candidate workspace. `status` reads session
-metadata. `submit` runs evaluation and writes a report.
+Test validation and the session timer are added by later milestones. `test` runs tests
+against the candidate workspace. `status` reads session metadata. `submit` runs evaluation
+and writes a report.
 
 ## Workspace Layout
 
@@ -157,6 +193,8 @@ metadata. `submit` runs evaluation and writes a report.
 repo-round-session/
 ├── assessment-manifest.json       # candidate-facing challenge metadata
 ├── candidate-workspace/           # safe copy with incomplete implementations
+│   ├── README.md                  # generated assignment instructions
+│   └── PROJECT_README.md          # preserved original README, when present
 └── private/
     └── reference-solutions/       # never candidate-visible
         ├── manifest.json          # challenge → reference mapping
@@ -175,7 +213,10 @@ repo-round-session/
 - Source repository is only read.
 - Candidate workspace and reference store are separate directories.
 - Reference files are copied from the untouched source, not from the candidate copy.
-- Candidate-facing manifests contain no reference paths or implementations.
+- Candidate-facing manifests and assignment instructions contain no reference paths or
+  implementations.
+- The generated README contains only workspace-relative paths; configured machine paths
+  are sanitised if they appear in quoted repository documentation.
 - Git history, virtual environments, dependency directories, symlinks and common secret
   files are excluded from the candidate workspace.
 - Session publication is atomic; failed generation leaves no published session.
@@ -221,9 +262,9 @@ would require a remote evaluator, which is out of scope.
 
 1. Workspace isolation: plain copy vs Git worktree across Windows/macOS/Linux.
 2. Dependency handling: reuse user environment vs create a candidate virtualenv.
-3. Challenge target selection and difficulty/count rules.
-4. Reuse existing tests vs generate new ones, and validation strictness.
-5. Preserving behaviour while stubbing functions.
-6. Default LLM provider and configuration UX.
-7. Behaviour on generation failure, expiry, closed terminal, existing session.
-8. Initial report contents and whether any scoring beyond objective results is justified.
+3. Reuse existing tests vs generate new ones, and validation strictness.
+4. Default LLM provider and configuration UX, including whether LLM assignment text is
+   offered alongside the deterministic version.
+5. Behaviour on generation failure, expiry, closed terminal and existing session.
+6. Initial report contents and whether scoring beyond objective test results is justified.
+7. Test-to-challenge mapping beyond name/source heuristics.

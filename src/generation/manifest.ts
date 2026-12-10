@@ -1,6 +1,12 @@
 import { createHash } from "crypto";
 import { basename } from "path";
 import { FunctionInfo, RepositoryAnalysis } from "../analysis";
+import {
+  AssignmentConfiguration,
+  AssignmentInfo,
+  ChallengeDescription,
+  TestingMetadata,
+} from "../assignment/types";
 import { Candidate } from "../selection";
 import {
   AssessmentManifest,
@@ -24,15 +30,29 @@ export interface ManifestChallengeInput {
   change: TransformChange;
 }
 
+export interface AssignmentManifestInput {
+  info: AssignmentInfo;
+  testing: TestingMetadata;
+  configuration: AssignmentConfiguration;
+  descriptions: Record<string, ChallengeDescription>;
+}
+
 export function buildAssessmentManifest(
   analysis: RepositoryAnalysis,
   assessmentId: string,
   generatedAt: string,
   challenges: ManifestChallengeInput[],
+  assignment: AssignmentManifestInput,
 ): AssessmentManifest {
   const manifestChallenges: ManifestChallenge[] = challenges.map(
     ({ challengeId, candidate, change }) => {
       const functionInfo = candidate.function;
+      const description = assignment.descriptions[challengeId];
+      if (!description) {
+        throw new Error(
+          `Missing assignment description for challenge ${challengeId}.`,
+        );
+      }
       return {
         challengeId,
         filePath: functionInfo.filePath,
@@ -48,11 +68,13 @@ export function buildAssessmentManifest(
           endLine: change.candidateEndLine,
         },
         signature: {
+          text: functionInfo.signature,
           parameters: functionInfo.parameters,
           returnAnnotation: functionInfo.returnAnnotation,
           decorators: functionInfo.decorators,
           isAsync: functionInfo.isAsync,
         },
+        description,
         selection: {
           score: candidate.score,
           testEvidence: candidate.testEvidence,
@@ -72,6 +94,9 @@ export function buildAssessmentManifest(
       pythonFiles: analysis.summary.pythonFiles,
       testFiles: analysis.summary.testFiles,
     },
+    assignment: assignment.info,
+    testing: assignment.testing,
+    configuration: assignment.configuration,
     challenges: manifestChallenges,
   };
 }

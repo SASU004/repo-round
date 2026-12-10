@@ -14,7 +14,7 @@ The CLI implementation language is independent of the assessed language.
 
 1. **CLI command layer** — `start`, `test`, `status`, `submit`; argument parsing, output.
 2. **Repository detector/scanner** — identifies a Python project, source root, test framework, dependencies.
-3. **Python source analyser** — finds functions/classes and structure. Parser choice **Open** (Python AST via subprocess vs Tree-sitter).
+3. **Python source analyser** — scans files in TypeScript and parses them with Python's built-in `ast` module in a read-only subprocess. Target code is never imported or executed.
 4. **Challenge target selector** — ranks self-contained, testable units; chooses count/difficulty.
 5. **LLM provider abstraction** — interchangeable providers behind one interface.
 6. **Challenge generator** — produces incomplete implementations and assignment text.
@@ -104,12 +104,11 @@ would require a remote evaluator, which is out of scope.
 
 ## Open Decisions
 
-1. Python analysis: built-in AST vs Tree-sitter vs both.
-2. Workspace isolation: plain copy vs Git worktree across Windows/macOS/Linux.
-3. Dependency handling: reuse user environment vs create a candidate virtualenv.
-4. Challenge target selection and difficulty/count rules.
-5. Reuse existing tests vs generate new ones, and validation strictness.
-6. Preserving behaviour while stubbing functions.
-7. Default LLM provider and configuration UX.
-8. Behaviour on generation failure, expiry, closed terminal, existing session.
-9. Initial report contents and whether any scoring beyond objective results is justified.
+1. Workspace isolation: plain copy vs Git worktree across Windows/macOS/Linux.
+2. Dependency handling: reuse user environment vs create a candidate virtualenv.
+3. Challenge target selection and difficulty/count rules.
+4. Reuse existing tests vs generate new ones, and validation strictness.
+5. Preserving behaviour while stubbing functions.
+6. Default LLM provider and configuration UX.
+7. Behaviour on generation failure, expiry, closed terminal, existing session.
+8. Initial report contents and whether any scoring beyond objective results is justified.

@@ -9,7 +9,8 @@
     "repo-round": "dist/src/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "python"
   ],
   "scripts": {
     "build": "tsc",

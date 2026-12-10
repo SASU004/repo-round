@@ -27,16 +27,24 @@ Status: `complete` · `in progress` · `not started`.
 **Testing:** build passes; `--help`, `--version` and all four commands verified;
 `npm test` passes 9/9.
 
-## M2 — Repository Analysis (not started)
+## M2 — Repository Analysis (complete)
 
-- Detect Python project, source root, test framework, dependencies.
-- Parse source units (functions/classes) with signatures and locations.
-- Produce an analysis model consumed by later stages.
+- [x] Repository root discovery (`.git`-aware) and `.gitignore`-aware scanning.
+- [x] Python source-file and existing test-file discovery.
+- [x] Ignore `.git`, caches, virtual environments, `node_modules` and generated directories.
+- [x] Skip symlinks instead of following them.
+- [x] AST-based analysis of functions, classes, methods, parameters, defaults, return annotations, docstrings, imports and line ranges.
+- [x] Structured analysis report: file/class/function/method/import totals, test files, parsing errors and per-function metadata.
+- [x] Graceful handling of syntax errors, invalid encodings and unreadable files.
+- [x] Modular scanner and parser reusable by challenge generation.
+- Deferred: test-framework and dependency detection (needed by M3/M4).
 
-**Testing:** unit tests on sample Python fixtures; detect Pytest and source roots.
+**Testing:** fixture-based tests in `tests/analysis.test.ts`; `npm test` passes 20/20
+(2 platform-specific tests skipped on Windows).
 
 ## M3 — Challenge Generation (not started)
 
+- Confirm the repository's test framework and dependency setup for later test execution.
 - Select safe, self-contained challenge targets.
 - Provider abstraction (Ollama + cloud adapters).
 - Generate incomplete implementations while preserving signatures/imports.
@@ -85,7 +93,7 @@ reference code appears in candidate files.
 |-----------|--------|
 | M0 Documentation | complete |
 | M1 CLI Foundation | complete |
-| M2 Repository Analysis | not started |
+| M2 Repository Analysis | complete |
 | M3 Challenge Generation | not started |
 | M4 Test Generation & Validation | not started |
 | M5 Workspace & Session | not started |

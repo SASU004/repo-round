@@ -1,0 +1,64 @@
+export interface PythonParameter {
+  name: string;
+  annotation: string | null;
+  default: string | null;
+  kind: "positional" | "vararg" | "keyword_only" | "kwarg";
+}
+
+export interface FunctionInfo {
+  filePath: string;
+  name: string;
+  qualifiedName: string;
+  parentClass: string | null;
+  parameters: PythonParameter[];
+  returnAnnotation: string | null;
+  docstring: string | null;
+  startLine: number;
+  endLine: number;
+  bodySize: number;
+}
+
+export interface ClassInfo {
+  filePath: string;
+  name: string;
+  qualifiedName: string;
+  docstring: string | null;
+  startLine: number;
+  endLine: number;
+  methodCount: number;
+}
+
+export interface ImportInfo {
+  filePath: string;
+  source: string;
+  name: string;
+  alias: string | null;
+  startLine: number;
+}
+
+export interface ParsingError {
+  filePath: string;
+  message: string;
+}
+
+export interface RepositorySummary {
+  pythonFiles: number;
+  classes: number;
+  functions: number;
+  methods: number;
+  totalFunctions: number;
+  imports: number;
+  testFiles: number;
+  parsingErrors: number;
+}
+
+export interface RepositoryAnalysis {
+  root: string;
+  summary: RepositorySummary;
+  testFiles: string[];
+  parsingErrors: ParsingError[];
+  functions: FunctionInfo[];
+  classes: ClassInfo[];
+  imports: ImportInfo[];
+  warnings: string[];
+}

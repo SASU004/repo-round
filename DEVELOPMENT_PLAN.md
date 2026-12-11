@@ -125,18 +125,27 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 - [x] Use atomic session writes and strict metadata validation with actionable recovery messages.
 - [x] Add CLI help/options and preserve all existing CLI behavior.
 - [x] Fixture tests for default/custom duration, timer accuracy, persistence, expiry, lifecycle transitions, duplicate starts, corrupted metadata, interrupted preparation, atomic updates, test isolation, submission and source immutability.
-- Deferred: final evaluation, performance report and result scoring.
+- Deferred at the time: final evaluation, performance report and result scoring (implemented in M8).
 
 **Testing:** `tests/session.test.ts` plus the existing analysis/selection/assignment/generation/test-preparation/CLI suites; `npm test` passes 58/60 (2 platform-specific tests skipped on Windows).
 
-## M8 — Execution & Reporting (not started)
+## M8 — Execution & Reporting (complete)
 
-- Feed persisted test runs into per-challenge evaluation.
-- `repo-round submit` evaluates candidate work and writes a report to `results/`.
-- Report includes per-challenge test outcomes, completion status, elapsed time and limitations.
-- Preserve expired/submitted behavior from M7.
+- [x] Add a reusable evaluation engine (`src/evaluation/`) that reads the submitted session, candidate-facing manifest and prepared test metadata.
+- [x] Run mapped existing project tests individually using the detected framework; record passes, failures, execution errors and timeouts.
+- [x] Run private generated tests in an isolated temporary copy of the candidate workspace without exposing their contents.
+- [x] Attribute applicable tests to challenges and determine `completed`, `partial`, `failed` or `no-tests` status.
+- [x] Compute transparent equal-test-weighting statistics: totals, passed, failed, errors, timeouts, skipped, per-challenge success, overall success and challenge completion percentage.
+- [x] Treat execution errors and timeouts as unsuccessful tests; return `null` percentages when no applicable tests exist.
+- [x] Derive start, submission, configured duration, elapsed time and expiry from persisted M7 timestamps without altering the deadline.
+- [x] Write deterministic machine-readable `results/report.json` and candidate-facing `results/report.md` atomically, without overwriting previous reports.
+- [x] Keep reports free of reference implementations, private test contents, internal reference paths and environment secrets; redact absolute machine paths.
+- [x] Integrate evaluation into `repo-round submit`, add `repo-round report`, and show report availability in `status`; preserve repeated/expired submission behavior.
+- [x] Handle missing test reports, corrupted metadata, missing workspaces, missing candidate files, failed test execution, repeated submissions and no applicable tests.
+- [x] Controlled-clock fixture tests for challenge evaluation, counts, percentages, zero tests, execution errors, timeouts, elapsed/expiry handling, report generation, leakage prevention, deterministic repeats, non-overwrite and CLI integration.
+- Deferred: LLM-based or subjective code-quality scoring; weighted/scored rubrics.
 
-**Testing:** end-to-end run on a sample Python repo: generate → solve → test → submit → report.
+**Testing:** `tests/evaluation.test.ts` plus the existing M1–M7 suites; `npm test` passes 70/72 (2 platform-specific tests skipped on Windows).
 
 ## M9 — Hardening (not started)
 
@@ -158,7 +167,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M5 Assignment Generation | complete |
 | M6 Test Generation & Validation | complete |
 | M7 Workspace & Session | complete |
-| M8 Execution & Reporting | not started |
+| M8 Execution & Reporting | complete |
 | M9 Hardening | not started |
 
 Update this table at the end of each milestone.

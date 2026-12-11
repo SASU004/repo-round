@@ -97,6 +97,14 @@ function safeIdentifier(value: string): string {
   return /^[A-Za-z_]/.test(normalized) ? normalized : `_${normalized}`;
 }
 
+export function generatedClassName(challengeId: string): string {
+  return `TestRepoRound${safeIdentifier(challengeId)}`;
+}
+
+export function generatedMethodName(index: number): string {
+  return `test_doctest_example_${String(index + 1).padStart(2, "0")}`;
+}
+
 export function moduleNameFor(filePath: string): string | null {
   const portable = filePath.replace(/\\/g, "/");
   if (!portable.endsWith(".py")) {
@@ -136,10 +144,10 @@ export interface RenderDoctestTestInput {
  * expectation comparison, including expected exception tracebacks.
  */
 export function renderDoctestTestFile(input: RenderDoctestTestInput): string {
-  const className = `TestRepoRound${safeIdentifier(input.challengeId)}`;
+  const className = generatedClassName(input.challengeId);
   const methods = input.cases
     .map(
-      (testCase, index) => `    def test_doctest_example_${String(index + 1).padStart(2, "0")}(self) -> None:
+      (testCase, index) => `    def ${generatedMethodName(index)}(self) -> None:
         text = ${pythonString(testCase.text)}
         self._run_doctest(text)`,
     )

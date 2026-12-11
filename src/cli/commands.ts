@@ -7,10 +7,17 @@ import {
   getSessionStatus,
   runSessionTests,
   startAssessment,
-  submitAssessment,
   submitOutcomeExitCode,
   type StartAssessmentResult,
 } from "../session";
+import {
+  evaluationReportPaths,
+  formatEvaluationSummary,
+  formatReportLocation,
+  locateReport,
+  reportLocationExitCode,
+  submitAndEvaluate,
+} from "../evaluation";
 
 export interface Command {
   name: string;
@@ -36,8 +43,13 @@ export const COMMANDS: Command[] = [
   },
   {
     name: "submit",
-    description: "Record submission and end the active assessment.",
-    summary: "repo-round submit",
+    description: "Submit, evaluate the candidate and write the final reports.",
+    summary: "repo-round submit [--timeout <seconds>]",
+  },
+  {
+    name: "report",
+    description: "Show the final assessment report and its locations.",
+    summary: "repo-round report",
   },
 ];
 
@@ -82,7 +94,7 @@ ${commands}
 
 Options:
   --duration <minutes>  Assessment length for start (default: 60).
-  --timeout <seconds>   Test command timeout for test (default: 300).
+  --timeout <seconds>   Test/evaluation timeout for test and submit (default: 300).
   -h, --help            Show help.
   -v, --version         Show version.
 
@@ -94,8 +106,8 @@ function commandHelp(command: Command): string {
   const options =
     command.name === "start"
       ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n"
-      : command.name === "test"
-        ? "\nOptions:\n  --timeout <seconds>  Test command timeout (default: 300).\n"
+      : command.name === "test" || command.name === "submit"
+        ? "\nOptions:\n  --timeout <seconds>  Test/evaluation timeout (default: 300).\n"
         : "";
   return `${command.summary}\n\n${command.description}\n${options}`;
 }
@@ -150,7 +162,10 @@ function parseDuration(args: string[]): number | undefined {
   return duration;
 }
 
-function parseTimeout(args: string[]): number | undefined {
+function parseTimeout(
+  args: string[],
+  commandName = "test",
+): number | undefined {
   let timeoutSeconds: number | undefined;
   for (let index = 0; index < args.length; ) {
     const argument = args[index];
@@ -163,7 +178,7 @@ function parseTimeout(args: string[]): number | undefined {
       index = parsed.nextIndex;
       continue;
     }
-    throw new CliUsageError(`Unknown option for test: ${argument}`);
+    throw new CliUsageError(`Unknown option for ${commandName}: ${argument}`);
   }
   return timeoutSeconds;
 }
@@ -320,6 +335,38 @@ export function runCli(
     }
 
     if (command.name === "submit") {
+      let timeoutSeconds: number | undefined;
+      try {
+        timeoutSeconds = parseTimeout(args, command.name);
+      } catch (error) {
+        if (error instanceof CliUsageError && error.message === "help") {
+          write(commandHelp(command));
+          return 0;
+        }
+        throw error;
+      }
+      const result = submitAndEvaluate(cwd, {
+        timeoutMs:
+          timeoutSeconds === undefined ? undefined : timeoutSeconds * 1000,
+        now,
+      });
+      write(
+        formatSubmitResult({
+          sessionDirectory: result.sessionDirectory,
+          session: result.session,
+          outcome: result.outcome,
+        }),
+      );
+      write(
+        formatEvaluationSummary(
+          result.evaluation,
+          evaluationReportPaths(result.sessionDirectory),
+        ),
+      );
+      return submitOutcomeExitCode(result.outcome);
+    }
+
+    if (command.name === "report") {
       try {
         parseNoOptions(command.name, args);
       } catch (error) {
@@ -329,9 +376,9 @@ export function runCli(
         }
         throw error;
       }
-      const result = submitAssessment(cwd, now());
-      write(formatSubmitResult(result));
-      return submitOutcomeExitCode(result.outcome);
+      const location = locateReport(cwd, now());
+      write(formatReportLocation(location));
+      return reportLocationExitCode(location);
     }
 
     write(`Unknown command: ${command.name}\n\n${helpText(getVersion())}`);
@@ -344,7 +391,9 @@ export function runCli(
           ? "Tests could not run"
           : command.name === "submit"
             ? "Submission failed"
-            : "Status unavailable";
+            : command.name === "report"
+              ? "Report unavailable"
+              : "Status unavailable";
     write(formatFailure(title, error));
     return 1;
   }

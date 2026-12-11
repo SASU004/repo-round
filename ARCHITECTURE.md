@@ -13,7 +13,7 @@ The CLI implementation language is independent of the assessed language.
 
 ## Components
 
-1. **CLI command layer** — `start`, `test`, `status`, `submit`; argument parsing, output.
+1. **CLI command layer** — `start`, `test`, `status`, `submit`, `report`; argument parsing, output.
 2. **Repository detector/scanner** — identifies a Python project, source root, test framework, dependencies.
 3. **Python source analyser** — scans files in TypeScript and parses them with Python's built-in `ast` module in a read-only subprocess. Target code is never imported or executed. Records functions, methods, parameters, docstrings, imports and per-function selection metadata (complexity, dependencies, calls, decorators, stub status).
 4. **Challenge target selector** — modular identification, filtering, scoring and deterministic selection of self-contained, testable units; produces a reusable selection report.
@@ -23,8 +23,8 @@ The CLI implementation language is independent of the assessed language.
 8. **Test engine** — discovers/reuses tests, generates new ones, validates them.
 9. **Workspace isolation layer** — creates the candidate copy and reference store.
 10. **Session manager + timer** — persists metadata, computes remaining time.
-11. **Evaluator** — runs tests against candidate code.
-12. **Report generator** — writes results to `results/`.
+11. **Evaluator** — executes prepared existing and private generated tests per challenge and computes transparent test-based statistics.
+12. **Report generator** — writes deterministic `results/report.json` and `results/report.md`.
 
 CLI logic stays separate from generation logic so a future editor integration
 could reuse the core. No extension is built in the MVP.
@@ -229,9 +229,27 @@ source repo (read-only)
 ```
 
 `start` completes all analysis and generation before the timer starts. `status` reads the
-persisted deadline, reconciles expiry, and reports remaining time. `test` runs the prepared
-tests with the candidate workspace as its working directory. `submit` records the submission
-transition; final evaluation and reporting are added in M8.
+persisted deadline, reconciles expiry, reports remaining time and whether a final report is
+available. `test` runs the prepared tests with the candidate workspace as its working
+directory.
+
+## Data Flow (`repo-round submit`)
+
+```text
+candidate workspace + prepared test metadata
+   → finalize the session (submitted, or expired with a late submission timestamp)
+   → load the candidate-facing manifest and test-generation report
+   → execute mapped existing project tests individually
+   → execute private generated tests in an isolated temporary copy
+   → compute per-challenge and overall test-based statistics
+   → write results/report.json and results/report.md atomically
+   → print a concise evaluation summary
+```
+
+Evaluation reads the candidate workspace and session metadata; it never modifies the source
+repository, the candidate workspace or the private reference store. Evaluation logic lives
+under `src/evaluation/` and is independent of the CLI. A repeated submission reuses an
+existing report instead of overwriting it.
 
 ## Workspace Layout
 
@@ -240,7 +258,9 @@ repo-round-session/
 ├── session.json                   # persistent lifecycle, timer and last test run
 ├── assessment-manifest.json       # candidate-facing challenge/test metadata
 ├── results/
-│   └── test-generation-report.json
+│   ├── test-generation-report.json
+│   ├── report.json                # machine-readable evaluation report
+│   └── report.md                  # candidate-facing evaluation report
 ├── candidate-workspace/           # safe copy with incomplete implementations
 │   ├── README.md                  # generated assignment instructions
 │   ├── PROJECT_README.md          # preserved original README, when present
@@ -259,6 +279,8 @@ repo-round-session/
 - An existing session directory is refused, not silently overwritten.
 - `session.json` lives outside `candidate-workspace` and is replaced atomically on every
   lifecycle/test update.
+- Final reports are written atomically inside `results/` and are never overwritten by a
+  repeated submission.
 - Reference implementations must never be copied into `candidate-workspace`.
 - A plain safe copy is used; Git history is not copied and no worktree is created.
 - Candidate-facing files expose stubs and metadata, not reference code.
@@ -284,6 +306,11 @@ repo-round-session/
   enabled; validation runs in temporary copies and does not execute during static analysis.
 - Rejected generated tests are removed from the candidate workspace, and private test copies
   stay outside it.
+- Evaluation reports contain test statistics, challenge locations and limitations only; they
+  never include private test source, reference implementations or internal reference paths.
+  Absolute machine paths are redacted when reports are rendered.
+- Private generated tests are executed in an isolated temporary copy of the candidate
+  workspace, which is removed afterward.
 - No remote service required; everything runs locally.
 - This is a local practice tool, not a tamper-proof assessment environment.
 
@@ -319,12 +346,13 @@ interface LLMProvider {
 - Remaining time is always derived from the persisted deadline, never from an in-memory
   countdown, so terminal closure and process restarts do not reset the timer.
 - `status` reconciles an overdue running session to `expired`, persists that transition and
-  displays remaining time, challenges, test availability and last run.
+  displays remaining time, challenges, test availability, last run and whether a final report
+  has been generated.
 - `test` refuses non-running or expired sessions, runs from `candidate-workspace`, never
   from the original repository, applies a configurable timeout and records the result.
-- `submit` transitions a running session to `submitted`; repeated submissions are
-  idempotent. An expired session remains expired, but a late submission timestamp can be
-  recorded for transparency.
+- `submit` transitions a running session to `submitted`, then runs evaluation and writes the
+  final reports. Repeated submissions are idempotent and reuse an existing report. An expired
+  session remains expired, but a late submission timestamp can be recorded for transparency.
 - Existing session directories are never overwritten; the CLI explains how to move or
   delete a saved session before starting another.
 - No background daemon or terminal UI dependency is required. This remains a local
@@ -332,9 +360,37 @@ interface LLMProvider {
 
 ## Evaluation and Reporting
 
-- Run the assessment tests against candidate code and capture pass/fail per challenge.
-- Report objective results: test outcomes, completion status, per-challenge summary, elapsed time.
-- Subjective scoring is **Open**; prefer evidence-backed results over invented skill scores.
+- `src/evaluation/` is independent of the CLI. `execute.ts` runs tests, `evaluate.ts` computes
+  statistics, `report.ts` renders and persists reports, and `submit.ts` coordinates session
+  finalization and report reuse.
+- Evaluation uses the prepared test-generation report and the candidate-facing manifest. It
+  never re-implements test discovery.
+- **Existing project tests** are run individually using the detected framework: pytest node
+  IDs, `unittest` module/qualified names, or Django's `manage.py test`. A test that cannot be
+  executed is recorded as an execution error and is never counted as a pass.
+- **Private generated tests** are copied into an isolated temporary copy of the candidate
+  workspace and executed there with `unittest`; the temporary copy is removed afterward.
+  Candidate-visible generated tests are listed for progress but are not counted separately,
+  avoiding double-counting of the same doctest cases.
+- **Scoring** uses equal weight per executable test. Reports include total, passed, failed,
+  execution-error, timeout and skipped counts, per-challenge and overall success percentages,
+  and a challenge-completion percentage (`completed challenges / total challenges`).
+  Percentages are `null` when no applicable tests exist, and no arbitrary or subjective score
+  is produced. Execution errors and timeouts are unsuccessful outcomes.
+- Challenge status is `completed` when all applicable tests pass, `partial` when some pass,
+  `failed` when none pass, and `no-tests` when none are available. Overall status follows the
+  same logic across challenges.
+- **Time metrics** come from persisted `session.json` timestamps: start, submission, deadline
+  and configured duration. Elapsed time is derived; the original deadline is never modified.
+  An assessment is expired when its state is `expired` or submission occurred after the
+  deadline.
+- `results/report.json` is the machine-readable report; `results/report.md` is a readable
+  candidate-facing report. Both are written atomically and are never overwritten by a repeated
+  submission. Reports exclude reference implementations, private test source, private paths
+  and environment secrets; absolute machine paths are redacted.
+- A missing test-generation report or a missing candidate file is recorded as a limitation or
+  execution error rather than a crash. Corrupt manifests or missing workspaces produce
+  actionable errors. LLM-based and subjective code-quality scoring are out of scope.
 
 ## Security Model
 
@@ -352,5 +408,6 @@ would require a remote evaluator, which is out of scope.
    offered alongside the deterministic version.
 6. Stale-session UX and cleanup automation; current behavior refuses overwrite and requires
    the user to move or delete the old session.
-7. Initial report contents and whether scoring beyond objective test results is justified.
+7. Report contents beyond objective test results, and whether weighted scoring or qualitative
+   feedback is justified.
 8. Test-to-challenge mapping beyond name/source heuristics.

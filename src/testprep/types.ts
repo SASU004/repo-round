@@ -57,6 +57,9 @@ export interface TestRecord {
   /** Null only for discovered tests that could not be mapped to a challenge. */
   challengeId: string | null;
   description: string;
+  testName: string | null;
+  qualifiedName: string | null;
+  startLine: number | null;
   input: string | null;
   expectedOutput: string | null;
   expectedException: string | null;

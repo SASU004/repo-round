@@ -106,10 +106,7 @@ export function formatSubmitResult(result: SubmitResult): string {
     }
   }
 
-  lines.push(
-    "",
-    "Final evaluation and performance reporting are not implemented yet. Session state has been saved.",
-  );
+  lines.push("");
   return `${lines.join("\n")}\n`;
 }
 

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join, relative } from "path";
 import { FunctionInfo, RepositoryAnalysis } from "../analysis";
-import { extractDoctestCases, moduleNameFor, renderDoctestTestFile } from "./doctest";
+import { extractDoctestCases, generatedMethodName, moduleNameFor, renderDoctestTestFile } from "./doctest";
 import { GeneratedTestArtifact, TestRecord } from "./types";
 
 export interface GenerateTestArtifactsInput {
@@ -126,6 +126,9 @@ export function generateTestArtifacts(
         testId: `generated:${challengeId}:${index + 1}`,
         challengeId,
         description: `Doctest example ${index + 1} for ${functionInfo.qualifiedName}`,
+        testName: generatedMethodName(index),
+        qualifiedName: functionInfo.qualifiedName,
+        startLine: null,
         input: testCase.input,
         expectedOutput: testCase.expectedOutput,
         expectedException: testCase.expectedException,

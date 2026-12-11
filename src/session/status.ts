@@ -1,4 +1,5 @@
 import { existsSync } from "fs";
+import { join } from "path";
 import {
   findSessionDirectory,
   formatRemaining,
@@ -15,6 +16,7 @@ export interface SessionStatus {
   manifestExists: boolean;
   testsAvailable: boolean;
   testAvailabilityReason: string;
+  reportAvailable: boolean;
 }
 
 export function getSessionStatus(cwd: string, now: Date): SessionStatus {
@@ -30,6 +32,9 @@ export function getSessionStatus(cwd: string, now: Date): SessionStatus {
   const paths = sessionPaths(sessionDirectory, session);
   const workspaceExists = existsSync(paths.candidateWorkspace);
   const manifestExists = existsSync(paths.manifestPath);
+  const reportAvailable = existsSync(
+    join(sessionDirectory, "results", "report.json"),
+  );
 
   let testsAvailable = false;
   let testAvailabilityReason: string;
@@ -53,6 +58,7 @@ export function getSessionStatus(cwd: string, now: Date): SessionStatus {
     manifestExists,
     testsAvailable,
     testAvailabilityReason,
+    reportAvailable,
   };
 }
 
@@ -88,6 +94,13 @@ export function formatStatus(status: SessionStatus, now: Date): string {
   lines.push(`Remaining: ${remaining}`);
   lines.push(`Challenges: ${session.challengeCount}`);
   lines.push(`Tests: ${tests}`);
+  lines.push(
+    `Report: ${
+      status.reportAvailable
+        ? "available in results/report.json and results/report.md"
+        : "not generated"
+    }`,
+  );
   lines.push(
     `Candidate workspace: ${status.workspaceExists ? session.candidateWorkspace : `${session.candidateWorkspace} (missing)`}`,
   );

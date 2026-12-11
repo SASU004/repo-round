@@ -1,6 +1,8 @@
 export * from "./types";
 export {
   extractDoctestCases,
+  generatedClassName,
+  generatedMethodName,
   moduleNameFor,
   renderDoctestTestFile,
   type RenderDoctestTestInput,

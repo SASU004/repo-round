@@ -111,22 +111,32 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/testprep.test.ts` plus the existing analysis/selection/assignment/generation/CLI suites; `npm test` passes 50/52 (2 platform-specific tests skipped on Windows).
 
-## M7 — Workspace & Session (not started)
+## M7 — Workspace & Session (complete)
 
-- Adopt a generated assessment session and persist session state.
-- Handle existing or stale sessions safely; never overwrite candidate work.
-- Persist `session.json` (start, deadline, state, challenges).
-- Timer, `status`, remaining-time display.
+- [x] Integrate repository analysis, challenge selection, assessment generation, assignment generation and test preparation into `repo-round start`.
+- [x] Start the timer only after all preparation succeeds; default duration 60 minutes with `--duration` configuration.
+- [x] Persist assessment ID, lifecycle state, start time, deadline, duration, workspace paths and test context in `session.json`.
+- [x] Calculate remaining time from the persisted deadline across process restarts; reconcile expiry automatically.
+- [x] Support `preparing`, `running`, `submitted`, `expired` and `failed` lifecycle states.
+- [x] Refuse duplicate starts and existing sessions without overwriting saved work.
+- [x] Implement `status` with remaining time, challenge count, test availability and last-run information.
+- [x] Implement `test` from the candidate workspace with configurable timeout, captured output, persisted results and original-repository refusal.
+- [x] Implement `submit` with idempotent repeated submission and transparent late-submission recording for expired sessions.
+- [x] Use atomic session writes and strict metadata validation with actionable recovery messages.
+- [x] Add CLI help/options and preserve all existing CLI behavior.
+- [x] Fixture tests for default/custom duration, timer accuracy, persistence, expiry, lifecycle transitions, duplicate starts, corrupted metadata, interrupted preparation, atomic updates, test isolation, submission and source immutability.
+- Deferred: final evaluation, performance report and result scoring.
 
-**Testing:** source tree unchanged after `start`; deadline survives restart; no overwrite.
+**Testing:** `tests/session.test.ts` plus the existing analysis/selection/assignment/generation/test-preparation/CLI suites; `npm test` passes 58/60 (2 platform-specific tests skipped on Windows).
 
 ## M8 — Execution & Reporting (not started)
 
-- `repo-round test` runs candidate tests with concise output.
-- `repo-round submit` evaluates and writes a report to `results/`.
-- Report includes per-challenge test outcomes, completion status, elapsed time.
+- Feed persisted test runs into per-challenge evaluation.
+- `repo-round submit` evaluates candidate work and writes a report to `results/`.
+- Report includes per-challenge test outcomes, completion status, elapsed time and limitations.
+- Preserve expired/submitted behavior from M7.
 
-**Testing:** end-to-end run on a sample Python repo: generate → solve → submit → report.
+**Testing:** end-to-end run on a sample Python repo: generate → solve → test → submit → report.
 
 ## M9 — Hardening (not started)
 
@@ -147,7 +157,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M4 Challenge Generation | complete |
 | M5 Assignment Generation | complete |
 | M6 Test Generation & Validation | complete |
-| M7 Workspace & Session | not started |
+| M7 Workspace & Session | complete |
 | M8 Execution & Reporting | not started |
 | M9 Hardening | not started |
 

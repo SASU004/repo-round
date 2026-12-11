@@ -296,6 +296,14 @@ export function generateAssessment(
       "utf8",
     );
 
+    options.beforePublish?.({
+      sessionDirectory: stagingDirectory,
+      candidateWorkspace,
+      privateDirectory,
+      assessmentId,
+      manifest,
+    });
+
     renameSync(stagingDirectory, outputDirectory);
     published = true;
 

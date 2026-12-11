@@ -36,12 +36,11 @@ describe("CLI", () => {
   });
 
   for (const name of ["start", "test", "status", "submit"]) {
-    it(`runs the ${name} placeholder`, () => {
-      const result = run([name]);
+    it(`shows ${name} command help`, () => {
+      const result = run([name, "--help"]);
 
       assert.equal(result.status, 0);
-      assert.match(result.stdout, new RegExp(`Repo Round — ${name}`));
-      assert.match(result.stdout, /Not implemented yet/);
+      assert.match(result.stdout, new RegExp(`repo-round ${name}`));
     });
   }
 
@@ -54,11 +53,11 @@ describe("CLI", () => {
 
   it("exposes runCli for direct invocation", () => {
     let output = "";
-    const code = runCli(["status"], (text) => {
+    const code = runCli(["--help"], (text) => {
       output += text;
     });
 
     assert.equal(code, 0);
-    assert.match(output, /Repo Round — status/);
+    assert.match(output, /Repo Round/);
   });
 });

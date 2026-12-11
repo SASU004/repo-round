@@ -1,0 +1,111 @@
+import { DetectedTestFramework } from "../assignment/types";
+
+export type SessionState =
+  | "preparing"
+  | "running"
+  | "submitted"
+  | "expired"
+  | "failed";
+
+export interface SessionTestInfo {
+  framework: DetectedTestFramework;
+  command: string | null;
+  available: boolean;
+  generatedTests: number;
+}
+
+export interface SessionTestRun {
+  startedAt: string;
+  finishedAt: string;
+  framework: DetectedTestFramework;
+  command: string[];
+  exitCode: number | null;
+  timedOut: boolean;
+  passed: boolean;
+  durationMs: number;
+}
+
+export interface AssessmentSession {
+  schemaVersion: 1;
+  assessmentId: string;
+  state: SessionState;
+  createdAt: string;
+  startedAt: string | null;
+  deadline: string | null;
+  durationMinutes: number;
+  updatedAt: string;
+  submittedAt: string | null;
+  expiredAt: string | null;
+  lateSubmission: boolean;
+  failureMessage: string | null;
+  repositoryRoot: string | null;
+  /** Session-relative path to the candidate workspace. */
+  candidateWorkspace: string;
+  /** Session-relative path to the candidate-facing manifest. */
+  manifestPath: string;
+  challengeCount: number;
+  testing: SessionTestInfo;
+  lastTestRun: SessionTestRun | null;
+}
+
+export type SessionErrorCode =
+  | "session-not-found"
+  | "session-exists"
+  | "missing-metadata"
+  | "corrupted-session"
+  | "invalid-state"
+  | "invalid-option"
+  | "missing-workspace"
+  | "python-unavailable"
+  | "test-framework-unavailable"
+  | "test-execution-failed"
+  | "preparation-failed"
+  | "session-expired"
+  | "submission-expired"
+  | "write-failed";
+
+export class SessionError extends Error {
+  constructor(
+    readonly code: SessionErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "SessionError";
+  }
+}
+
+export interface SessionPaths {
+  directory: string;
+  metadataPath: string;
+  manifestPath: string;
+  candidateWorkspace: string;
+}
+
+export interface CreateSessionInput {
+  assessmentId: string;
+  durationMinutes: number;
+  createdAt: string;
+  startedAt: string;
+  challengeCount: number;
+  repositoryRoot: string | null;
+  testing: SessionTestInfo;
+}
+
+export interface SessionTestRunOutcome {
+  session: AssessmentSession;
+  run: SessionTestRun;
+  output: string;
+}
+
+export type SubmitOutcome =
+  | "submitted"
+  | "already-submitted"
+  | "expired"
+  | "late-submission-recorded";
+
+export interface SubmitResult {
+  sessionDirectory: string;
+  session: AssessmentSession;
+  outcome: SubmitOutcome;
+}

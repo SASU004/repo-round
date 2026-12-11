@@ -1,0 +1,122 @@
+import { existsSync } from "fs";
+import {
+  findSessionDirectory,
+  formatRemaining,
+  loadSession,
+  remainingMilliseconds,
+  sessionPaths,
+} from "./storage";
+import { AssessmentSession, SessionError } from "./types";
+
+export interface SessionStatus {
+  sessionDirectory: string;
+  session: AssessmentSession;
+  workspaceExists: boolean;
+  manifestExists: boolean;
+  testsAvailable: boolean;
+  testAvailabilityReason: string;
+}
+
+export function getSessionStatus(cwd: string, now: Date): SessionStatus {
+  const sessionDirectory = findSessionDirectory(cwd);
+  if (!sessionDirectory) {
+    throw new SessionError(
+      "session-not-found",
+      "No assessment session was found. Run `repo-round start` inside a Python project to begin.",
+    );
+  }
+
+  const session = loadSession(sessionDirectory, now);
+  const paths = sessionPaths(sessionDirectory, session);
+  const workspaceExists = existsSync(paths.candidateWorkspace);
+  const manifestExists = existsSync(paths.manifestPath);
+
+  let testsAvailable = false;
+  let testAvailabilityReason: string;
+  if (session.state !== "running") {
+    testAvailabilityReason = `session is ${session.state}`;
+  } else if (!workspaceExists) {
+    testAvailabilityReason = "candidate workspace is missing";
+  } else if (!manifestExists) {
+    testAvailabilityReason = "assessment manifest is missing";
+  } else if (!session.testing.available) {
+    testAvailabilityReason = "no supported test framework was detected";
+  } else {
+    testsAvailable = true;
+    testAvailabilityReason = "ready";
+  }
+
+  return {
+    sessionDirectory,
+    session,
+    workspaceExists,
+    manifestExists,
+    testsAvailable,
+    testAvailabilityReason,
+  };
+}
+
+function stateLabel(state: AssessmentSession["state"]): string {
+  return state.charAt(0).toUpperCase() + state.slice(1);
+}
+
+export function formatStatus(status: SessionStatus, now: Date): string {
+  const { session } = status;
+  const remaining = formatRemaining(remainingMilliseconds(session, now));
+  const tests = status.testsAvailable
+    ? `available (${session.testing.framework}${
+        session.testing.generatedTests > 0
+          ? `, ${session.testing.generatedTests} generated test(s)`
+          : ""
+      })`
+    : `unavailable — ${status.testAvailabilityReason}`;
+
+  const lines = [
+    "Repo Round — Assessment status",
+    "",
+    `Assessment: ${session.assessmentId}`,
+    `State: ${stateLabel(session.state)}`,
+    `Configured duration: ${session.durationMinutes} minute(s)`,
+  ];
+
+  if (session.startedAt) {
+    lines.push(`Started: ${session.startedAt}`);
+  }
+  if (session.deadline) {
+    lines.push(`Deadline: ${session.deadline}`);
+  }
+  lines.push(`Remaining: ${remaining}`);
+  lines.push(`Challenges: ${session.challengeCount}`);
+  lines.push(`Tests: ${tests}`);
+  lines.push(
+    `Candidate workspace: ${status.workspaceExists ? session.candidateWorkspace : `${session.candidateWorkspace} (missing)`}`,
+  );
+  lines.push(`Session directory: ${status.sessionDirectory}`);
+
+  if (session.lastTestRun) {
+    lines.push(
+      `Last test run: ${session.lastTestRun.passed ? "passed" : "failed"}${
+        session.lastTestRun.timedOut ? " (timed out)" : ""
+      } at ${session.lastTestRun.finishedAt}`,
+    );
+  }
+  if (session.submittedAt) {
+    lines.push(
+      `Submitted: ${session.submittedAt}${session.lateSubmission ? " (late; deadline had passed)" : ""}`,
+    );
+  }
+  if (session.state === "expired") {
+    lines.push("");
+    lines.push(
+      "The assessment time limit has passed. Submission can record a late timestamp, but the round remains expired.",
+    );
+  }
+  if (session.state === "submitted") {
+    lines.push("");
+    lines.push(
+      "This assessment has been submitted. Start a new assessment from another project when ready.",
+    );
+  }
+
+  return `${lines.join("\n")}\n`;
+}

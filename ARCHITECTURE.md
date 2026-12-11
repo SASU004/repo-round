@@ -224,17 +224,20 @@ source repo (read-only)
    → optionally validate generated tests in isolated reference and stub copies
    → write the test-generation report and private test manifest
    → write candidate-facing assessment-manifest.json with test metadata
+   → write session.json with the start time, deadline and lifecycle state
    → atomically publish the session directory
 ```
 
-Candidate test execution and the session timer are added by later milestones. `test` runs
-tests against the candidate workspace. `status` reads session metadata. `submit` runs
-evaluation and writes a report.
+`start` completes all analysis and generation before the timer starts. `status` reads the
+persisted deadline, reconciles expiry, and reports remaining time. `test` runs the prepared
+tests with the candidate workspace as its working directory. `submit` records the submission
+transition; final evaluation and reporting are added in M8.
 
 ## Workspace Layout
 
 ```text
 repo-round-session/
+├── session.json                   # persistent lifecycle, timer and last test run
 ├── assessment-manifest.json       # candidate-facing challenge/test metadata
 ├── results/
 │   └── test-generation-report.json
@@ -254,6 +257,8 @@ repo-round-session/
 
 - The session directory lives beside the source project, never inside it.
 - An existing session directory is refused, not silently overwritten.
+- `session.json` lives outside `candidate-workspace` and is replaced atomically on every
+  lifecycle/test update.
 - Reference implementations must never be copied into `candidate-workspace`.
 - A plain safe copy is used; Git history is not copied and no worktree is created.
 - Candidate-facing files expose stubs and metadata, not reference code.
@@ -271,6 +276,10 @@ repo-round-session/
 - Git history, virtual environments, dependency directories, symlinks and common secret
   files are excluded from the candidate workspace.
 - Session publication is atomic; failed generation leaves no published session.
+- Candidate tests run with `candidate-workspace` as their working directory; session tests
+  refuse a workspace that resolves to the original repository or inside it.
+- `session.json` is stored outside the candidate workspace and updated by atomic temp-file
+  replacement, so candidate edits cannot alter lifecycle metadata.
 - Generated tests are validated against reference code only when validation is explicitly
   enabled; validation runs in temporary copies and does not execute during static analysis.
 - Rejected generated tests are removed from the candidate workspace, and private test copies
@@ -296,10 +305,30 @@ interface LLMProvider {
 
 ## Session and Timer
 
-- `session.json` stores session id, status, start time, deadline, challenge list, workspace path.
-- Timer derives from the stored deadline, so terminal closure does not reset it.
-- No background daemon required.
-- Timer is a discipline aid, not tamper-proof proctoring.
+- `src/session/` owns lifecycle metadata, timer calculations, test execution and
+  submission transitions; the CLI is a thin synchronous wrapper.
+- `session.json` stores schema version, assessment ID, lifecycle state (`preparing`,
+  `running`, `submitted`, `expired`, `failed`), created/start/update timestamps,
+  configured duration, deadline, submission/expiry timestamps, late-submission flag,
+  challenge count, relative workspace/manifest paths, test framework availability and the
+  last test run.
+- `start` creates the timer only after analysis, workspace generation, assignment and test
+  preparation succeed. `session.json` is written inside the staging directory before the
+  session is atomically published. The default duration is 60 minutes; `--duration`
+  accepts whole minutes from 1 to 10080.
+- Remaining time is always derived from the persisted deadline, never from an in-memory
+  countdown, so terminal closure and process restarts do not reset the timer.
+- `status` reconciles an overdue running session to `expired`, persists that transition and
+  displays remaining time, challenges, test availability and last run.
+- `test` refuses non-running or expired sessions, runs from `candidate-workspace`, never
+  from the original repository, applies a configurable timeout and records the result.
+- `submit` transitions a running session to `submitted`; repeated submissions are
+  idempotent. An expired session remains expired, but a late submission timestamp can be
+  recorded for transparency.
+- Existing session directories are never overwritten; the CLI explains how to move or
+  delete a saved session before starting another.
+- No background daemon or terminal UI dependency is required. This remains a local
+  practice timer, not tamper-proof proctoring.
 
 ## Evaluation and Reporting
 
@@ -321,6 +350,7 @@ would require a remote evaluator, which is out of scope.
 4. Validation strictness, framework-specific runners and timeout defaults.
 5. Default LLM provider and configuration UX, including whether LLM assignment text is
    offered alongside the deterministic version.
-6. Behaviour on generation failure, expiry, closed terminal and existing session.
+6. Stale-session UX and cleanup automation; current behavior refuses overwrite and requires
+   the user to move or delete the old session.
 7. Initial report contents and whether scoring beyond objective test results is justified.
 8. Test-to-challenge mapping beyond name/source heuristics.

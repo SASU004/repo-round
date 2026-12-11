@@ -1,0 +1,169 @@
+import { existsSync } from "fs";
+import { resolve } from "path";
+import { analyzeRepository, findRepositoryRoot } from "../analysis";
+import {
+  AssessmentGenerationResult,
+  GenerationError,
+  generateAssessment,
+} from "../generation";
+import { SelectionConfig, selectChallenges } from "../selection";
+import { TestPreparationOptions } from "../testprep";
+import {
+  DEFAULT_DURATION_MINUTES,
+  createRunningSession,
+  defaultSessionDirectory,
+  findSessionDirectory,
+  readSession,
+  tryReadSession,
+  validateDurationMinutes,
+  writeSessionAtomic,
+} from "./storage";
+import { AssessmentSession, SessionError } from "./types";
+
+export interface StartAssessmentOptions {
+  cwd: string;
+  durationMinutes?: number;
+  selection?: SelectionConfig;
+  testPreparation?: TestPreparationOptions;
+  /** Intended for integration tests; the CLI uses the sibling default. */
+  outputDirectory?: string;
+  assessmentId?: string;
+  generatedAt?: string;
+  pythonPath?: string;
+  excludePatterns?: string[];
+  /** Injected clock for deterministic tests. */
+  now?: () => Date;
+}
+
+export interface StartAssessmentResult {
+  sessionDirectory: string;
+  session: AssessmentSession;
+  generation: AssessmentGenerationResult;
+}
+
+function existingSessionError(directory: string): SessionError {
+  const { session, error } = tryReadSession(directory);
+  const detail = session
+    ? `assessment ${session.assessmentId} with state "${session.state}"`
+    : error
+      ? "metadata missing or unreadable"
+      : "metadata unavailable";
+  return new SessionError(
+    "session-exists",
+    `An assessment session already exists at ${directory} (${detail}). ` +
+      "Repo Round will not overwrite an existing assessment. " +
+      "To start a new assessment, move or delete that session directory after saving anything you need, " +
+      "then run `repo-round start` again.",
+  );
+}
+
+function mapGenerationError(error: GenerationError): SessionError {
+  if (error.code === "output-exists") {
+    return new SessionError(
+      "session-exists",
+      "A session directory already exists. Repo Round will not overwrite it. " +
+        "Move or delete the existing directory before starting again.",
+      error,
+    );
+  }
+  if (error.code === "no-challenges") {
+    return new SessionError(
+      "preparation-failed",
+      "No suitable Python functions were found for an assessment. " +
+        "Add or adjust tests and implementations so at least one safe challenge can be selected.",
+      error,
+    );
+  }
+  return new SessionError(
+    "preparation-failed",
+    `Assessment preparation failed: ${error.message}`,
+    error,
+  );
+}
+
+/**
+ * Analyses the current repository, generates an isolated assessment and writes
+ * the persistent session metadata before the staged session is published.
+ * The timer starts only after all preparation has succeeded.
+ */
+export function startAssessment(
+  options: StartAssessmentOptions,
+): StartAssessmentResult {
+  const now = options.now ?? (() => new Date());
+  const durationMinutes = validateDurationMinutes(
+    options.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+  );
+  const cwd = resolve(options.cwd);
+  const existing = findSessionDirectory(cwd);
+  if (existing) {
+    throw existingSessionError(existing);
+  }
+
+  const repositoryRoot = findRepositoryRoot(cwd);
+  const outputDirectory = resolve(
+    options.outputDirectory ?? defaultSessionDirectory(repositoryRoot),
+  );
+  if (existsSync(outputDirectory)) {
+    throw new SessionError(
+      "session-exists",
+      `An assessment session directory already exists at ${outputDirectory}. ` +
+        "Repo Round will not overwrite it. Move or delete it before starting again.",
+    );
+  }
+
+  const createdAt = now().toISOString();
+  const generatedAt = options.generatedAt ?? createdAt;
+  const analysis = analyzeRepository(repositoryRoot);
+  const selectionReport = selectChallenges(analysis, options.selection);
+
+  let generation: AssessmentGenerationResult;
+  try {
+    generation = generateAssessment(analysis, {
+      selectionReport,
+      outputDirectory,
+      assessmentId: options.assessmentId,
+      generatedAt,
+      pythonPath: options.pythonPath,
+      excludePatterns: options.excludePatterns,
+      testPreparation: options.testPreparation,
+      beforePublish: ({ sessionDirectory, manifest }) => {
+        const startedAt = now().toISOString();
+        const session = createRunningSession({
+          assessmentId: manifest.assessmentId,
+          durationMinutes,
+          createdAt,
+          startedAt,
+          challengeCount: manifest.challenges.length,
+          repositoryRoot,
+          testing: {
+            framework: manifest.testing.framework,
+            command: manifest.testing.command,
+            available: manifest.testing.framework !== "unknown",
+            generatedTests: manifest.testGeneration.generatedTests.length,
+          },
+        });
+        writeSessionAtomic(sessionDirectory, session);
+      },
+    });
+  } catch (error) {
+    if (error instanceof SessionError) {
+      throw error;
+    }
+    if (error instanceof GenerationError) {
+      throw mapGenerationError(error);
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    throw new SessionError(
+      "preparation-failed",
+      `Assessment preparation failed: ${message}`,
+      error,
+    );
+  }
+
+  const session = readSession(generation.sessionDirectory);
+  return {
+    sessionDirectory: generation.sessionDirectory,
+    session,
+    generation,
+  };
+}

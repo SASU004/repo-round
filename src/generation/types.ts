@@ -38,6 +38,14 @@ export class GenerationError extends Error {
   }
 }
 
+export interface GenerationPublishContext {
+  sessionDirectory: string;
+  candidateWorkspace: string;
+  privateDirectory: string;
+  assessmentId: string;
+  manifest: AssessmentManifest;
+}
+
 export interface GenerateAssessmentOptions {
   /** Precomputed Milestone 3 report. Reused when provided. */
   selectionReport?: SelectionReport;
@@ -55,6 +63,12 @@ export interface GenerateAssessmentOptions {
    * disabled unless `validate: true` is supplied explicitly.
    */
   testPreparation?: TestPreparationOptions;
+  /**
+   * Runs inside the staging session after every artifact is written but before
+   * atomic publication. Use it to persist session state alongside the
+   * assessment. A thrown error aborts publication.
+   */
+  beforePublish?: (context: GenerationPublishContext) => void;
 }
 
 export interface SourceLocation {

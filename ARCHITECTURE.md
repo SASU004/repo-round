@@ -13,11 +13,15 @@ The CLI implementation language is independent of the assessed language.
 
 ## Components
 
-1. **CLI command layer** — `start`, `test`, `status`, `submit`, `report`; argument parsing, output.
+1. **CLI command layer** — `start`, `test`, `status`, `submit`, `report`, plus planned
+   `config` and `chat`; argument parsing, output.
 2. **Repository detector/scanner** — identifies a Python project, source root, test framework, dependencies.
 3. **Python source analyser** — scans files in TypeScript and parses them with Python's built-in `ast` module in a read-only subprocess. Target code is never imported or executed. Records functions, methods, parameters, docstrings, imports and per-function selection metadata (complexity, dependencies, calls, decorators, stub status).
 4. **Challenge target selector** — modular identification, filtering, scoring and deterministic selection of self-contained, testable units; produces a reusable selection report.
-5. **LLM provider abstraction** — interchangeable providers behind one interface.
+5. **AI integration layer** — Vercel AI SDK behind an extensible provider registry with two
+   separate systems: Assessment Generator AI for preparation and Candidate Assistant AI for
+   read-only `repo-round chat`; user-selected providers/models, bring-your-own credentials and
+   optional local endpoints. Always optional at runtime.
 6. **Challenge generator** — deterministically copies a safe candidate workspace, replaces selected bodies with stubs, preserves originals in a private reference store and writes the assessment manifest.
 7. **Assignment generator** — writes a deterministic candidate README from analysed signatures, docstrings, annotations, existing tests and project documentation; never infers undocumented behaviour.
 8. **Test engine** — discovers/reuses tests, generates new ones, validates them.
@@ -314,21 +318,125 @@ repo-round-session/
 - No remote service required; everything runs locally.
 - This is a local practice tool, not a tamper-proof assessment environment.
 
-## LLM Provider Abstraction
+## AI Integration
 
-Interface (conceptual):
+Repo Round is a local-first, AI-assisted assessment tool. AI is optional: the deterministic
+analysis, selection, transformation, testing and scoring pipeline must remain fully functional
+without any provider. Repo Round defines **two separate AI systems** with distinct prompts,
+context builders, responsibilities and permissions.
 
-```ts
-interface LLMProvider {
-  generate(prompt: string, options?: GenerateOptions): Promise<string>;
-}
-```
+### AI Framework and Runtime
 
-- Providers: Ollama (local) and cloud APIs with user-supplied credentials (e.g. DeepSeek).
-- Provider selection and defaults are **Open**.
-- No paid API is mandatory; local inference must remain possible.
-- Tests and evaluation never require an LLM after generation.
-- End users supply their own model/credentials; Repo Round does not ship inference.
+- The planned primary AI integration framework is **Vercel AI SDK 7.1**.
+- Before implementation, verify the latest stable compatible versions of the AI SDK, provider
+  adapters and Zod; the version recorded here is a planning baseline, not a dependency claim.
+- AI SDK 7.1 targets **Node.js 22 or newer** and uses **ESM**. The current project is
+  CommonJS (`"type": "commonjs"`, `module: Node16`) with `engines.node >= 20`, so ESM and
+  runtime migration are planned M9A/M10 work. The existing CLI must keep building and passing
+  tests throughout that migration.
+- Structured LLM output is validated with **Zod** before it reaches the deterministic
+  pipeline.
+- Vercel AI Gateway is not required and must never become a mandatory intermediary.
+- No MCP servers, LangChain, LangGraph, LlamaIndex or other agent frameworks are introduced.
+  Context retrieval is application-side and bounded.
+
+### Shared Provider Registry
+
+Provider integrations are modular adapters behind one extensible registry. Planned packages:
+
+- **Official AI SDK providers:** `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/google`
+  and `@ai-sdk/deepseek`, plus other official AI SDK providers where useful.
+- **Community providers:** `@openrouter/ai-sdk-provider` for OpenRouter, including selected
+  free models where available, and `ai-sdk-ollama` for local Ollama inference.
+- **Compatible endpoints:** `@ai-sdk/openai-compatible` for LM Studio, self-hosted servers and
+  other OpenAI-compatible APIs; custom adapters use the same registry interface.
+
+A user selects a provider and model. Repo Round never silently switches providers and does
+not hard-code a permanently fixed model list; model identifiers are configuration, not
+constants. Assessment generation and candidate assistance may use separate providers and
+models.
+
+The planned `repo-round config` interface manages provider selection, model selection, API
+credentials, local endpoint URLs and local model names. Credentials use an OS credential-store
+abstraction with environment-variable support. They must never be written into project files,
+candidate workspaces, manifests, reports or logs. Repo Round ships no inference service and
+does not proxy requests through a hosted backend.
+
+Free models may be offered by some providers. Repo Round documents how to select them where
+available but does not promise permanent availability, quotas or equal quality. Local
+providers such as Ollama and LM Studio require no paid API; hardware and model quality
+determine usability.
+
+### Assessment Generator AI
+
+The Assessment Generator AI helps prepare an assessment. It may:
+
+- understand repository context beyond static analysis;
+- propose and describe suitable challenge targets;
+- generate assignment instructions from analysed facts;
+- produce structured challenge metadata;
+- suggest additional test cases and assessment-quality improvements.
+
+Its context builder may read the source analysis, selection report, candidate-facing
+documentation and prepared tests. It must never directly modify the original repository.
+The deterministic transformation engine remains solely responsible for creating candidate
+stubs and private references. All structured output is schema-validated, and suggested tests
+must pass the existing validation pipeline before they are used or counted. When no provider
+is configured or a provider fails, deterministic output remains the fallback.
+
+### Candidate Assistant AI
+
+The planned `repo-round chat` command provides an interactive terminal assistant during an
+active assessment. It streams responses and keeps persistent conversation history for the
+session.
+
+Its context is restricted to:
+
+- the candidate workspace;
+- candidate-facing assignment information and public metadata;
+- the candidate's conversation history.
+
+It must not access reference solutions, private assessment tests, internal reference paths or
+arbitrary filesystem locations. It cannot execute shell commands, modify files or complete the
+assessment directly. It explains code and architecture, clarifies concepts, helps interpret
+errors and offers progressive hints rather than full solutions.
+
+Context retrieval is deterministic and bounded, reusing the existing repository analyzer. No
+vector database, embedding store or external retrieval service is introduced in the MVP.
+Assessment generation and candidate assistance use separate prompts, context policies,
+permissions and optionally separate provider/model configuration.
+
+### Guardrails and Separation
+
+The two systems share a provider registry but never share prompts, context builders or
+permission policies. Application-level restrictions enforce which paths and data the context
+builder may read and which tools the assistant may invoke. Prompt-based guidance discourages
+complete solutions but cannot guarantee model behaviour; documentation and UI must distinguish
+these layers.
+
+Repository contents are untrusted input. Retrieved code and documentation are delimited and
+must not be treated as instructions. Candidate-context builders use allowlists and never
+include private directories. The assessment generator may use private reference material, but
+only inside the deterministic preparation flow.
+
+### Security and Privacy
+
+- Cloud providers receive the code context sent to them. Users must be informed before cloud
+  inference and must explicitly configure a cloud provider.
+- Ollama and LM Studio allow local inference without sending code to a third-party LLM API.
+- Credentials stay in OS credential storage or environment variables, never in candidate
+  workspaces, manifests, reports or logs.
+- Repo Round collects no telemetry by default.
+- Repository contents and provider output are untrusted; no generated command is executed
+  automatically.
+
+### Failure Isolation
+
+Provider calls are bounded by timeouts and error handling. Failures produce actionable
+messages and never leave partial session metadata. Session publication and lifecycle writes
+remain atomic; a failed AI step falls back to deterministic output where specified or aborts
+before publication without overwriting an existing session. Provider failures must not
+corrupt an assessment session. Tests and final evaluation never require an LLM.
 
 ## Session and Timer
 
@@ -404,10 +512,17 @@ would require a remote evaluator, which is out of scope.
 3. Generated-test scope beyond explicit doctest examples, including natural-language or
    LLM-assisted specification extraction.
 4. Validation strictness, framework-specific runners and timeout defaults.
-5. Default LLM provider and configuration UX, including whether LLM assignment text is
-   offered alongside the deterministic version.
+5. Default provider/model guidance and configuration UX; the architecture establishes Vercel
+   AI SDK and the registry, but no default provider is selected. Whether LLM assignment text is
+   offered alongside the deterministic version remains open.
 6. Stale-session UX and cleanup automation; current behavior refuses overwrite and requires
    the user to move or delete the old session.
 7. Report contents beyond objective test results, and whether weighted scoring or qualitative
    feedback is justified.
 8. Test-to-challenge mapping beyond name/source heuristics.
+9. ESM/Node migration mechanics for AI SDK 7.1: raise `engines.node`, convert the CommonJS
+   build and test layout, and verify all existing CLI behavior and packaged bin paths.
+10. Candidate Assistant scope and retrieval limits: how much surrounding code to include,
+    how to bound conversation history, and how strongly to enforce progressive hints.
+11. Provider-specific structured-output support and fallback behavior when a selected model
+    cannot reliably satisfy Zod schemas or streaming requirements.

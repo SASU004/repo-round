@@ -147,13 +147,72 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/evaluation.test.ts` plus the existing M1–M7 suites; `npm test` passes 70/72 (2 platform-specific tests skipped on Windows).
 
-## M9 — Hardening (not started)
+## M9A — LLM Provider Infrastructure (Upcoming)
 
-- Error handling: generation failure, expiry, closed terminal, partial sessions.
-- Cross-platform checks (Windows/macOS/Linux).
-- Documentation update and release prep; verify npm name availability.
+Documentation architecture is established; implementation has not started.
 
-**Testing:** failure-path tests; smoke test on each platform.
+- [ ] Review and plan the Node.js 22+ and ESM migration required by Vercel AI SDK 7.1, including `package.json`, TypeScript module settings, tests and bin entry points.
+- [ ] Add the planned Vercel AI SDK 7.1 and Zod dependencies after verifying the latest stable compatible versions.
+- [ ] Define provider-adapter contracts for text generation, streaming and structured output.
+- [ ] Implement the extensible provider registry with OpenAI, Anthropic, Google, DeepSeek, OpenRouter, Ollama and OpenAI-compatible adapters.
+- [ ] Implement provider/model configuration with separate selections for assessment generation and candidate assistance.
+- [ ] Implement OS credential-storage abstraction with environment-variable fallback; keep secrets out of project files, sessions, manifests, reports and logs.
+- [ ] Add the planned `repo-round config` interface for provider, model, credentials and local endpoints.
+- [ ] Preserve deterministic operation when no provider is configured.
+
+**Testing:** mocked provider-contract tests; configuration precedence and redaction tests; local-endpoint tests; build/tests passing after the runtime and module migration; deterministic fallback with no provider.
+
+## M9B — Assessment Generator AI (Upcoming)
+
+- [ ] Build a separate assessment prompt and context builder using repository analysis, selection metadata, documentation and prepared test information.
+- [ ] Add optional context-aware challenge descriptions and structured challenge metadata.
+- [ ] Add optional assignment-instruction improvements layered on the deterministic README.
+- [ ] Add optional additional test-case suggestions that must pass the existing validation pipeline.
+- [ ] Validate every structured output with Zod before use.
+- [ ] Keep the deterministic source-transformation engine solely responsible for stubs and reference copies.
+- [ ] Fall back to deterministic output when the provider fails or returns invalid data.
+
+**Testing:** mocked structured responses; invalid-schema rejection; deterministic fallback; generated test suggestions validated before acceptance; original repository remains unmodified.
+
+## M9C — Candidate Assistant AI (Upcoming)
+
+- [ ] Implement the planned `repo-round chat` command with interactive terminal chat and streaming responses.
+- [ ] Persist conversation history for the active assessment.
+- [ ] Build a bounded deterministic retrieval layer using the existing repository analyzer.
+- [ ] Restrict context to the candidate workspace, candidate-facing assignment information and conversation history.
+- [ ] Deny access to reference solutions, private tests, internal reference paths and arbitrary filesystem locations.
+- [ ] Provide code explanation, architecture/concept clarification, error explanation and progressive hints without directly completing the assessment.
+- [ ] Provide no shell execution and no file modification.
+- [ ] Use separate prompts, permissions and configurable models from the Assessment Generator AI.
+- [ ] Do not introduce vector databases or embedding infrastructure.
+
+**Testing:** context-isolation tests proving no private paths/content; history persistence; streaming behavior; provider-failure handling; no shell or filesystem writes; guardrail behavior under adversarial prompts.
+
+## M9D — AI Guardrails, Context Isolation and Testing (Upcoming)
+
+- [ ] Maintain separate system prompts, context policies and permission policies for both AI systems.
+- [ ] Treat repository contents as untrusted input and defend against prompt injection.
+- [ ] Document that application-level restrictions enforce access while prompts only provide behavioural guidance.
+- [ ] Inform users that cloud providers receive the code context sent to them.
+- [ ] Ensure credentials never enter candidate workspaces, manifests, reports or logs.
+- [ ] Keep telemetry disabled by default.
+- [ ] Ensure provider failures never corrupt or partially rewrite assessment sessions.
+- [ ] Test provider adapters, structured outputs, context isolation and failure paths across supported providers.
+
+**Testing:** adversarial repository content; path-traversal and private-access attempts; secret-redaction checks; provider outage during an assessment; end-to-end run with and without AI configured.
+
+## M10 — Final Integration, Reliability and npm Release (Upcoming)
+
+- [ ] Verify Node.js runtime compatibility, including Node.js 22+ requirements.
+- [ ] Verify ESM compatibility and packaging after the module migration.
+- [ ] Verify CLI behavior across Windows, macOS and Linux.
+- [ ] Run provider integration testing with mocked and opt-in live providers.
+- [ ] Validate the npm package contents, install the packaged CLI and verify published bin paths.
+- [ ] Prepare the GitHub release, documentation and release notes.
+- [ ] Complete end-to-end integration across deterministic generation, optional AI assistance, sessions, evaluation and reports.
+- [ ] Check npm name availability and release hardening.
+
+**Testing:** full smoke test on each platform; failure-path tests; packaged CLI installation test; provider integration tests; ESM/Node compatibility checks.
 
 ## Current Status
 
@@ -168,6 +227,10 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M6 Test Generation & Validation | complete |
 | M7 Workspace & Session | complete |
 | M8 Execution & Reporting | complete |
-| M9 Hardening | not started |
+| M9A LLM Provider Infrastructure | upcoming |
+| M9B Assessment Generator AI | upcoming |
+| M9C Candidate Assistant AI | upcoming |
+| M9D AI Guardrails, Context Isolation & Testing | upcoming |
+| M10 Final Integration, Reliability & npm Release | upcoming |
 
 Update this table at the end of each milestone.

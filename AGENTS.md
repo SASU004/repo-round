@@ -8,6 +8,8 @@ Repo Round is a local-first CLI tool that transforms existing codebases into tim
 - CLI command: `repo-round`.
 - MVP: CLI only, Python repositories only.
 - Editor-independent: candidates use any editor.
+- AI assistance is optional and provider-agnostic; users choose the provider/model and supply their own credentials or local endpoint. Deterministic analysis, generation, testing and scoring must work without an LLM.
+- AI integration is planned, not implemented: Vercel AI SDK 7.1 (Node.js 22+/ESM) with an extensible provider registry, Zod structured outputs and OS credential storage. Assessment Generator AI and the read-only Candidate Assistant AI (`repo-round chat`) must use separate prompts, contexts, permissions and models. Do not claim provider or chat support exists yet.
 
 ## Current MVP Scope
 

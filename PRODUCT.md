@@ -32,6 +32,10 @@ Not a hiring platform. The local MVP is a practice tool, not tamper-proof procto
 9. **Session + timer** — persisted start time/deadline, remaining time, session state.
 10. **Test execution** — candidates run tests from the CLI.
 11. **Submission + report** — test outcomes, completion status and assessment results.
+12. **Assessment Generator AI (planned, optional)** — repo-context understanding, challenge
+    descriptions, assignment improvements, structured metadata and additional test suggestions.
+13. **Candidate Assistant AI (planned)** — a read-only terminal assistant for code explanation,
+    architecture questions, errors and progressive hints during an active assessment.
 
 ## Commands (MVP)
 
@@ -39,7 +43,10 @@ Not a hiring platform. The local MVP is a practice tool, not tamper-proof procto
 repo-round start    # Analyse project, generate assessment, start timer
 repo-round test     # Run assessment tests against candidate code
 repo-round status   # Show session state and remaining time
-repo-round submit   # End the round and generate a report
+repo-round submit   # End the round, evaluate and generate reports
+repo-round report   # Show the final assessment report and its locations
+repo-round config   # Planned: configure AI provider, model, credentials and endpoints
+repo-round chat     # Planned: read-only candidate assistant during an active assessment
 ```
 
 ## Expected User Experience
@@ -51,10 +58,20 @@ repo-round submit   # End the round and generate a report
    workspace path and remaining time.
 5. Candidate opens `candidate-workspace` in any editor and implements the missing code.
 6. Candidate runs `repo-round test`, checks `repo-round status`, finishes with `repo-round submit`.
-7. A report is written with test results and completion status.
+7. Optionally, the candidate uses the planned `repo-round chat` assistant for code explanation,
+   concept clarification and progressive hints without receiving a finished solution.
+8. Evaluation writes `results/report.json` and `results/report.md` with test results and completion status.
+9. Candidate reviews the result with `repo-round report` and can open either report file directly.
 
 The timer starts only after generation/validation succeeds; the deadline is stored in
 session metadata so closing the terminal does not reset it.
+
+AI assistance is optional, and Repo Round has two separate AI systems. The **Assessment
+Generator AI** may enrich assessment generation; the **Candidate Assistant AI** supports the
+candidate through the planned `repo-round chat` command. They use separate prompts, context
+policies, responsibilities and permissions. Repo Round works with its deterministic analysis,
+generation and test-based scoring alone; a configured provider can optionally improve
+descriptions, instructions and test candidates.
 
 ## Initial MVP Scope
 
@@ -62,7 +79,56 @@ session metadata so closing the terminal does not reset it.
 - Python repositories only.
 - Pytest (or detected existing framework) for test execution.
 - One local assessment at a time.
-- Ollama and/or user-supplied API credentials via an interchangeable provider layer.
+- Provider-agnostic AI integration with user-selected models and bring-your-own credentials;
+  local inference must remain possible without a paid API.
+- Planned AI framework work includes Node.js 22+ and ESM compatibility review; the current
+  CommonJS CLI remains the implemented baseline until that migration is completed.
+
+## AI Providers and Credentials
+
+Repo Round is provider-agnostic and does not lock users into a single provider or ship hosted
+inference. Two separate AI systems are planned:
+
+- **Assessment Generator AI (planned):** helps understand repository context, describe
+  challenges, improve assignment instructions, produce structured challenge metadata and
+  suggest additional test cases. Its output is schema-validated, and suggested tests must pass
+  the existing deterministic validation pipeline. The deterministic source-transformation
+  engine, not the LLM, creates candidate stubs and reference copies.
+- **Candidate Assistant AI (planned):** powers `repo-round chat` during an active assessment.
+  It explains code, architecture, concepts and errors and offers progressive hints. It receives
+  only candidate-workspace and candidate-facing assignment context, never reference solutions
+  or private tests, and cannot execute shell commands or modify files.
+
+Both systems have separate prompts, context builders, responsibilities, permissions and
+configurable models.
+
+- **Planned framework:** Vercel AI SDK 7.1, with package versions verified before
+  implementation. AI SDK 7.1 targets Node.js 22+ and ESM; the current CommonJS project needs a
+  reviewed runtime/module migration before integration. Vercel AI Gateway is not required.
+- **Provider registry:** planned official adapters `@ai-sdk/openai`, `@ai-sdk/anthropic`,
+  `@ai-sdk/google` and `@ai-sdk/deepseek`; `@openrouter/ai-sdk-provider` for OpenRouter;
+  `ai-sdk-ollama` for local Ollama; and `@ai-sdk/openai-compatible` for LM Studio, self-hosted
+  servers and compatible custom endpoints. Additional providers can be added through the
+  registry. Models are configured rather than hardcoded.
+- **Local or cloud:** local providers such as Ollama and LM Studio can run without a paid API.
+  Cloud providers may charge the user directly under their own account and receive the code
+  context sent to them; users must be informed before cloud inference.
+- **Bring your own credentials:** users supply API keys or local endpoints, using an OS
+  credential-storage abstraction with environment-variable support. Credentials must never be
+  written to project files, candidate workspaces, manifests, sessions, reports or logs. Repo
+  Round does not proxy inference, resell model access or provide shared credentials.
+- **Structured output and validation:** Zod validates structured LLM output. LLM-suggested
+  tests are untrusted candidates and must pass the existing validation pipeline.
+- **Optional at runtime:** core analysis, challenge creation, test execution and test-based
+  scoring remain deterministic and do not require an LLM. Provider failures must not corrupt
+  sessions or prevent deterministic assessment generation.
+- **Configurable:** the planned `repo-round config` command will manage provider selection,
+  model selection, API keys, local endpoints and separate models for assessment generation and
+  candidate assistance.
+- **Privacy:** no telemetry is enabled by default.
+
+Free models are supported where a provider offers them, but availability, limits and terms are
+controlled by that provider and are not guaranteed by Repo Round.
 
 ## Non-Goals
 

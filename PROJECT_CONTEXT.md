@@ -45,8 +45,8 @@ Do not drift back toward those interpretations. The main experience is a generat
 
 There are two separate AI-related concepts:
 
-1. **Assessment generation:** Repo Round uses an LLM to understand the source project, select appropriate challenge targets, create incomplete implementations and produce assignment instructions/tests.
-2. **Candidate assistance:** Candidates can work in VS Code, Cursor, Windsurf, Vim, or another editor and may use their own AI coding assistant if they choose. A native Repo Round chat assistant, Copilot injection, or editor integration is **not required for the CLI MVP and has not been decided**.
+1. **Assessment generation:** Repo Round can optionally use an LLM to understand the source project, improve challenge descriptions, produce richer assignment instructions and suggest additional test candidates. The LLM layer is provider-agnostic (Vercel AI SDK behind an extensible registry), uses user-supplied credentials, and is optional: deterministic analysis, generation, test execution and scoring must keep working without it.
+2. **Candidate assistance:** Repo Round plans a native, read-only **Candidate Assistant AI** through `repo-round chat`. It explains code/architecture/concepts/errors and offers progressive hints using only candidate-workspace and candidate-facing assignment context. It must never receive reference solutions or private tests, execute shell commands or modify files. Candidates may still use their own AI assistant in VS Code, Cursor, Windsurf, Vim or another editor; Repo Round remains editor-independent and does not control or inject prompts into those tools.
 
 Do not make Repo Round depend on controlling or injecting prompts into Copilot. The CLI should be editor-independent.
 
@@ -206,6 +206,9 @@ The candidate-facing copy should retain relevant imports, signatures, interfaces
 - **Testing:** Pytest initially, or detect and use an existing project test framework where practical.
 - **Session state:** JSON metadata initially.
 - **Isolation:** Independent copy or Git worktree; choose the safest cross-platform implementation after a prototype.
+- **AI framework (planned):** Vercel AI SDK 7.1 behind an extensible provider registry, with Zod for structured output validation. Verify the latest stable compatible versions before implementation.
+- **Runtime (planned):** AI SDK 7.1 targets Node.js 22+ and ESM. The current TypeScript/Node project is CommonJS with `engines.node >= 20`; the runtime and module migration must be reviewed and completed before AI integration.
+- **Credentials (planned):** OS credential-storage abstraction with environment-variable support. Secrets must never enter project files, candidate workspaces, manifests, sessions, reports or logs.
 
 Repo Round's implementation language is distinct from the languages of repositories it can assess. Building the CLI in TypeScript does not prevent it from assessing Python projects.
 
@@ -215,7 +218,7 @@ Repo Round's implementation language is distinct from the languages of repositor
 2. Repository detector/scanner.
 3. Python source analyser/parser.
 4. Challenge-target selector.
-5. LLM provider abstraction.
+5. AI integration layer containing two separate systems: the Assessment Generator AI (assessment-generation context, prompts, structured outputs and permissions) and the Candidate Assistant AI (read-only candidate context and progressive hints via the planned `repo-round chat`).
 6. Challenge/incomplete-code generator.
 7. Assignment/instruction generator.
 8. Test discovery/generation/validation engine.
@@ -228,14 +231,28 @@ Keep CLI logic separate from assessment-generation logic so an editor extension 
 
 ### LLM/provider strategy
 
-Repo Round needs an LLM for repository understanding and challenge generation. The intended architecture is provider-independent so users are not locked into one vendor.
+Repo Round's AI integration is planned around **Vercel AI SDK 7.1** as the primary framework, behind an extensible provider registry. The architecture is provider-agnostic so users are not locked into one vendor and Vercel AI Gateway is not required. The latest stable compatible package versions must be verified before implementation. AI SDK 7.1 targets Node.js 22+ and ESM; the current CommonJS project needs a reviewed runtime/module migration before integration.
 
-Providers discussed:
-- **Ollama:** Local inference; supports the local-first/no-per-request-API-cost goal, subject to the user's hardware and model quality.
-- **DeepSeek API:** Optional cloud inference, using the user's own credentials and subject to its pricing/limits.
-- **Other compatible APIs:** Possible later through provider adapters.
+Two separate AI systems are planned, with separate prompts, context builders, responsibilities, permissions and configurable models:
+- **Assessment Generator AI:** repository-context understanding, challenge description and structured metadata generation, assignment improvements, additional test-case suggestions and other assessment-quality improvements. It must not directly modify the original repository; the deterministic transformation engine creates stubs and reference copies. Structured outputs are Zod-validated, and suggested tests must pass the existing validation pipeline.
+- **Candidate Assistant AI:** the planned `repo-round chat` command provides interactive terminal chat, streaming responses, persistent conversation history and context-aware explanations of code, architecture, concepts and errors. It gives progressive hints rather than complete solutions. Its context is limited to the candidate workspace, candidate-facing assignment information and conversation history; it has no reference-solution access, no private-test access, no arbitrary filesystem access, no shell execution and no file modification. Retrieval is bounded and deterministic and reuses the existing repository analyzer; no vector database or embedding infrastructure is planned for the MVP.
 
-No final default provider or exact provider interface has been selected yet. Do not assume Repo Round can use the developer's OpenCode free-model quota at runtime.
+Planned provider registry:
+- **Official adapters:** `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/deepseek`.
+- **Community/adapters:** `@openrouter/ai-sdk-provider` (including free models where available), `ai-sdk-ollama` for local Ollama, and other compatible integrations.
+- **Compatible/custom endpoints:** `@ai-sdk/openai-compatible` for LM Studio, self-hosted servers and custom OpenAI-compatible APIs, plus an extensible adapter interface for additional providers.
+
+Users select providers and models and supply their own credentials or local endpoints, including separate models for assessment generation and candidate assistance. Local providers such as Ollama and LM Studio support the local-first/no-mandatory-paid-API goal. Cloud providers may charge the user directly and are subject to their own terms and model availability; users must be informed that cloud inference receives the code context sent to it. Free models are supported where offered, but permanent availability is not promised. A future `repo-round config` command will manage provider selection, model selection, API keys and local endpoints. Credentials use an OS credential-storage abstraction with environment-variable support and must never be written to project files, candidate workspaces, manifests, sessions, reports or logs. No telemetry is enabled by default.
+
+Constraints:
+- Existing deterministic analysis, generation, test execution and test-based scoring remain functional without any AI provider.
+- All structured AI output must be schema-validated before use.
+- LLM-generated tests must pass the existing validation pipeline.
+- LLMs must never directly modify the original repository.
+- Final scoring stays deterministic and test-based; no subjective code-quality judgment.
+- Provider failures, timeouts or missing credentials must not corrupt sessions or prevent deterministic features.
+- Application-level path and permission restrictions enforce candidate context isolation; system prompts provide behavioural guidance but cannot guarantee a model will never reveal a complete solution.
+- Repository contents are treated as untrusted input.
 
 **Important distinction:** The user's DeepSeek V4.1 Flash Free access inside OpenCode is for developing Repo Round. It does not automatically provide API access or free inference to people who install the published Repo Round CLI. Users need their own supported local model or provider credentials unless a separately supported free option exists.
 
@@ -385,7 +402,7 @@ application functionality yet. After creating the files, summarize
 their contents and list any unresolved design decisions.
 ```
 
-The user already has a draft of `AGENTS.md` from the prior conversation, but the four project docs have **not yet been confirmed as created**. The first OpenCode iteration should create/reconcile them, not start implementing the CLI.
+The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`) exists and is maintained in the repository. Milestones M1–M8 are implemented. M9A–M9D (LLM provider infrastructure, Assessment Generator AI, Candidate Assistant AI, and guardrails/context isolation/testing) and M10 (final integration, reliability and npm release) are upcoming. Do not re-create or reset the documents.
 
 ## 12. Current status
 
@@ -404,18 +421,23 @@ The user already has a draft of `AGENTS.md` from the prior conversation, but the
 - GitHub for development/source; npm for distribution; PyPI not needed for this implementation language.
 - Development via OpenCode + DeepSeek V4.1 Flash Free.
 - Keep OpenCode default compaction unchanged; DCP is the only context plugin currently being considered/installed.
+- Milestones M1–M8 are implemented: repository analysis, challenge selection, incomplete-code generation, assignment generation, test preparation/validation, sessions/timer, test execution, deterministic evaluation and JSON/Markdown reports.
+- AI architecture is documented around Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs and an OS credential abstraction. No provider integration or chat command is implemented yet.
+- Planned AI work is split into M9A provider infrastructure, M9B Assessment Generator AI, M9C Candidate Assistant AI and M9D guardrails/context isolation/testing; all are upcoming.
+- Planned final work is M10: Node.js/ESM compatibility, cross-platform verification, provider integration testing, npm package validation, GitHub release preparation and full end-to-end hardening.
 
 ### Not yet done / not confirmed
-- No Repo Round application code has been implemented yet.
+- M9A–M9D and M10 have not been implemented; only their architecture and roadmap are documented.
+- The current project is CommonJS with `engines.node >= 20`; Node.js 22+/ESM migration required by Vercel AI SDK 7.1 is planned, not completed.
+- No AI provider adapter, credential store, provider registry, `repo-round config` command or `repo-round chat` command exists yet.
 - No GitHub repository has been confirmed as created.
 - No npm package has been published.
 - The npm package name `repo-round` has not been checked for availability/reserved status.
 - DCP installation success has not been confirmed.
-- `AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md` and `DEVELOPMENT_PLAN.md` have not been confirmed as created in the actual project directory.
-- No final challenge-selection algorithm or parser library has been chosen.
+- No final default LLM provider/model has been selected; the Vercel AI SDK/registry architecture is established.
 - No final strategy for handling existing project dependencies/virtual environments has been chosen.
-- No final provider default or LLM configuration UX has been chosen.
-- No exact scoring model has been defined; initially, objective test results and completion status are safer than pretending to provide precise subjective skill scores.
+- Challenge selection uses deterministic heuristics implemented in M3; further tuning remains open.
+- Scoring uses equal test weighting implemented in M8; subjective or weighted rubric scoring remains out of scope.
 
 ## 13. Important open design questions for later
 
@@ -427,7 +449,7 @@ Resolve these as implementation reveals the need; do not block the initial docs-
 5. How to choose challenge targets and determine challenge count/difficulty.
 6. When to reuse existing tests versus generate new ones, and how to validate generated tests robustly.
 7. How to preserve project behaviour while stubbing selected functions.
-8. How to configure local Ollama models and optional cloud providers without making paid API access mandatory.
+8. How to configure Vercel AI SDK providers (official, OpenRouter, Ollama/local, OpenAI-compatible/custom), store credentials with the OS abstraction/environment fallback, and configure separate models for assessment generation and candidate assistance without making paid API access mandatory.
 9. How the CLI behaves if generation fails, time expires, the user closes the terminal, or an old session directory exists.
 10. What the initial report should contain and how much scoring is justified by available evidence.
 
@@ -446,4 +468,4 @@ The assistant should:
 - Distinguish confirmed decisions from proposals and unresolved questions.
 - Never claim that the user's OpenCode free model quota is available to Repo Round's end users.
 
-**Immediate next action:** In the actual Repo Round project directory, use OpenCode for a documentation-only first iteration to create/reconcile `AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md` and `DEVELOPMENT_PLAN.md`. Do not implement application code or install dependencies in that iteration.
+**Immediate next action:** Milestones M1–M8 are complete. M9A is the first upcoming AI stage: review the Node.js 22+/ESM migration, establish Vercel AI SDK 7.1 and Zod, build the provider registry and adapter contracts, then add configuration and credential storage. M9B adds the Assessment Generator AI, M9C the read-only Candidate Assistant AI and `repo-round chat`, and M9D guardrails/context isolation/testing. M10 covers Node/ESM compatibility, cross-platform verification, provider integration testing, npm package validation and GitHub release preparation. Do not implement LLM scoring or subjective code-quality evaluation.

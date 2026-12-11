@@ -9,21 +9,21 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { basename, join, resolve } from "path";
-import { findPythonExecutable } from "../analysis";
-import { copyRepositoryToWorkspace } from "../generation/workspace";
-import { isPathInside } from "../session/storage";
+import { findPythonExecutable } from "../analysis/index.js";
+import { copyRepositoryToWorkspace } from "../generation/workspace.js";
+import { isPathInside } from "../session/storage.js";
 import {
   TestGenerationReport,
   TestRecord,
   generatedClassName,
   moduleNameFor,
-} from "../testprep";
+} from "../testprep/index.js";
 import {
   EvaluationExecutionError,
   GeneratedFileExecution,
   IndividualTestStatus,
   TestExecutionOutcome,
-} from "./types";
+} from "./types.js";
 
 export interface ExecuteTestsInput {
   sessionDirectory: string;

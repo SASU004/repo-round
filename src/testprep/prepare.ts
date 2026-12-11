@@ -9,10 +9,10 @@ import {
   TestRecord,
   ValidationRun,
   ValidationStatus,
-} from "./types";
-import { generateTestArtifacts } from "./generate";
-import { mapExistingTests } from "./mapping";
-import { validateGeneratedTests } from "./validate";
+} from "./types.js";
+import { generateTestArtifacts } from "./generate.js";
+import { mapExistingTests } from "./mapping.js";
+import { validateGeneratedTests } from "./validate.js";
 
 function portableRelative(from: string, to: string): string {
   return relative(from, to).replace(/\\/g, "/");

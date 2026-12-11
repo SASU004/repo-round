@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { ScannedFile } from "../analysis";
+import { ScannedFile } from "../analysis/index.js";
 
 export interface DependencyInfo {
   dependencyFiles: string[];

@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import {
   formatStatus,
   formatSubmitResult,
@@ -9,7 +10,16 @@ import {
   startAssessment,
   submitOutcomeExitCode,
   type StartAssessmentResult,
-} from "../session";
+} from "../session/index.js";
+import {
+  createCredentialStore,
+  runConfigShow,
+  runConfigTest,
+  runInteractiveConfig,
+  type ConnectionTestResult,
+  type CredentialStore,
+  type Prompt,
+} from "../ai/index.js";
 import {
   evaluationReportPaths,
   formatEvaluationSummary,
@@ -17,7 +27,7 @@ import {
   locateReport,
   reportLocationExitCode,
   submitAndEvaluate,
-} from "../evaluation";
+} from "../evaluation/index.js";
 
 export interface Command {
   name: string;
@@ -51,6 +61,11 @@ export const COMMANDS: Command[] = [
     description: "Show the final assessment report and its locations.",
     summary: "repo-round report",
   },
+  {
+    name: "config",
+    description: "Configure AI providers, models and credentials.",
+    summary: "repo-round config [show|test]",
+  },
 ];
 
 export interface CliRuntime {
@@ -58,6 +73,16 @@ export interface CliRuntime {
   cwd?: string;
   /** Injected clock for deterministic tests. */
   now?: () => Date;
+  /** AI configuration directory override (defaults to the OS config directory). */
+  configDirectory?: string;
+  /** Injected credential store for tests. */
+  credentialStore?: CredentialStore;
+  /** Environment used for configuration and credential fallback. */
+  environment?: NodeJS.ProcessEnv;
+  /** Injected interactive prompt for tests. */
+  prompt?: Prompt;
+  /** Injected connectivity check for `config test` in tests. */
+  configTest?: (profile: "assessment" | "assistant") => ConnectionTestResult;
 }
 
 type Write = (text: string) => void;
@@ -70,7 +95,13 @@ class CliUsageError extends Error {
 }
 
 export function getVersion(): string {
-  const packagePath = join(__dirname, "..", "..", "..", "package.json");
+  const packagePath = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    "..",
+    "package.json",
+  );
   const packageJson = JSON.parse(readFileSync(packagePath, "utf8")) as {
     version?: string;
   };
@@ -108,7 +139,9 @@ function commandHelp(command: Command): string {
       ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n"
       : command.name === "test" || command.name === "submit"
         ? "\nOptions:\n  --timeout <seconds>  Test/evaluation timeout (default: 300).\n"
-        : "";
+        : command.name === "config"
+          ? "\nSubcommands:\n  show   Show the saved AI profiles without revealing API keys.\n  test   Check connectivity for every configured profile.\n\nWith no subcommand, starts the interactive configuration.\n"
+          : "";
   return `${command.summary}\n\n${command.description}\n${options}`;
 }
 
@@ -381,6 +414,41 @@ export function runCli(
       return reportLocationExitCode(location);
     }
 
+    if (command.name === "config") {
+      if (args[0] === "--help" || args[0] === "-h") {
+        write(commandHelp(command));
+        return 0;
+      }
+      const dependencies = {
+        configDirectory: runtime.configDirectory,
+        credentialStore: createCredentialStore(runtime.credentialStore),
+        environment: runtime.environment,
+        prompt: runtime.prompt,
+        configTest: runtime.configTest,
+        write,
+      };
+      const subcommand = args[0];
+      if (subcommand === undefined) {
+        return runInteractiveConfig(dependencies);
+      }
+      if (subcommand === "show" || subcommand === "test") {
+        if (args.length > 1) {
+          throw new CliUsageError(
+            `Unexpected argument for config ${subcommand}: ${args[1]}`,
+          );
+        }
+        return subcommand === "show"
+          ? runConfigShow(dependencies)
+          : runConfigTest({
+              ...dependencies,
+              configTest: runtime.configTest,
+            });
+      }
+      throw new CliUsageError(
+        `Unknown config subcommand: ${subcommand}. Use "show", "test" or no subcommand.`,
+      );
+    }
+
     write(`Unknown command: ${command.name}\n\n${helpText(getVersion())}`);
     return 1;
   } catch (error) {
@@ -393,7 +461,9 @@ export function runCli(
             ? "Submission failed"
             : command.name === "report"
               ? "Report unavailable"
-              : "Status unavailable";
+              : command.name === "config"
+                ? "AI configuration failed"
+                : "Status unavailable";
     write(formatFailure(title, error));
     return 1;
   }

@@ -1,13 +1,13 @@
 import { existsSync } from "fs";
 import { resolve } from "path";
-import { analyzeRepository, findRepositoryRoot } from "../analysis";
+import { analyzeRepository, findRepositoryRoot } from "../analysis/index.js";
 import {
   AssessmentGenerationResult,
   GenerationError,
   generateAssessment,
-} from "../generation";
-import { SelectionConfig, selectChallenges } from "../selection";
-import { TestPreparationOptions } from "../testprep";
+} from "../generation/index.js";
+import { SelectionConfig, selectChallenges } from "../selection/index.js";
+import { TestPreparationOptions } from "../testprep/index.js";
 import {
   DEFAULT_DURATION_MINUTES,
   createRunningSession,
@@ -17,8 +17,8 @@ import {
   tryReadSession,
   validateDurationMinutes,
   writeSessionAtomic,
-} from "./storage";
-import { AssessmentSession, SessionError } from "./types";
+} from "./storage.js";
+import { AssessmentSession, SessionError } from "./types.js";
 
 export interface StartAssessmentOptions {
   cwd: string;

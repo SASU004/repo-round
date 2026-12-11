@@ -8,14 +8,14 @@ import {
   writeFileSync,
 } from "fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "path";
-import { findRepositoryRoot } from "../analysis";
+import { findRepositoryRoot } from "../analysis/index.js";
 import {
   AssessmentSession,
   CreateSessionInput,
   SessionError,
   SessionPaths,
   SessionState,
-} from "./types";
+} from "./types.js";
 
 export const SESSION_FILENAME = "session.json";
 export const DEFAULT_SESSION_DIRECTORY = "repo-round-session";

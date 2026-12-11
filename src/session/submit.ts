@@ -3,8 +3,8 @@ import {
   loadSession,
   reconcileSession,
   writeSessionAtomic,
-} from "./storage";
-import { AssessmentSession, SessionError, SubmitOutcome, SubmitResult } from "./types";
+} from "./storage.js";
+import { AssessmentSession, SessionError, SubmitOutcome, SubmitResult } from "./types.js";
 
 function formatTimestamp(date: Date): string {
   return date.toISOString();

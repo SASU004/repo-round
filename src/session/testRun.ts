@@ -1,7 +1,7 @@
 import { spawnSync } from "child_process";
 import { existsSync } from "fs";
 import { join, resolve } from "path";
-import { findPythonExecutable } from "../analysis";
+import { findPythonExecutable } from "../analysis/index.js";
 import {
   findSessionDirectory,
   isPathInside,
@@ -9,13 +9,13 @@ import {
   reconcileSession,
   sessionPaths,
   writeSessionAtomic,
-} from "./storage";
+} from "./storage.js";
 import {
   AssessmentSession,
   SessionError,
   SessionTestRun,
   SessionTestRunOutcome,
-} from "./types";
+} from "./types.js";
 
 export interface RunTestsOptions {
   timeoutMs?: number;

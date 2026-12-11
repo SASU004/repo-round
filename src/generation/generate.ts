@@ -7,22 +7,22 @@ import {
   writeFileSync,
 } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
-import { FunctionInfo, RepositoryAnalysis, isTestFile } from "../analysis";
-import { buildAssignment } from "../assignment";
-import { AssignmentBuildResult } from "../assignment/types";
-import { selectChallenges } from "../selection";
-import { prepareAssessmentTests } from "../testprep";
-import { TestPreparationResult } from "../testprep/types";
-import { buildAssessmentManifest, challengeIdFor } from "./manifest";
-import { transformPythonSources } from "./pythonTransform";
-import { storeReferenceSolutions } from "./reference";
+import { FunctionInfo, RepositoryAnalysis, isTestFile } from "../analysis/index.js";
+import { buildAssignment } from "../assignment/index.js";
+import { AssignmentBuildResult } from "../assignment/types.js";
+import { selectChallenges } from "../selection/index.js";
+import { prepareAssessmentTests } from "../testprep/index.js";
+import { TestPreparationResult } from "../testprep/types.js";
+import { buildAssessmentManifest, challengeIdFor } from "./manifest.js";
+import { transformPythonSources } from "./pythonTransform.js";
+import { storeReferenceSolutions } from "./reference.js";
 import {
   AssessmentGenerationResult,
   GenerateAssessmentOptions,
   GenerationError,
   TransformChange,
-} from "./types";
-import { copyRepositoryToWorkspace } from "./workspace";
+} from "./types.js";
+import { copyRepositoryToWorkspace } from "./workspace.js";
 
 function functionKey(functionInfo: FunctionInfo): string {
   return [

@@ -1,10 +1,10 @@
-export * from "./types";
+export * from "./types.js";
 export {
   executeTests,
   type ExecuteTestsInput,
   type ExecuteTestsResult,
-} from "./execute";
-export { evaluateSession, evaluateSessionCore } from "./evaluate";
+} from "./execute.js";
+export { evaluateSession, evaluateSessionCore } from "./evaluate.js";
 export {
   evaluationReportPaths,
   formatEvaluationSummary,
@@ -12,7 +12,7 @@ export {
   readEvaluationReport,
   renderEvaluationMarkdown,
   writeEvaluationReports,
-} from "./report";
+} from "./report.js";
 export {
   formatReportLocation,
   locateReport,
@@ -20,4 +20,4 @@ export {
   submitAndEvaluate,
   type SubmitWithEvaluationOptions,
   type SubmitWithEvaluationResult,
-} from "./submit";
+} from "./submit.js";

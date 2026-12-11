@@ -1,5 +1,5 @@
-import { ChallengeDescription, TestingMetadata } from "../assignment/types";
-import { TestRecord, UnrelatedExistingTest } from "./types";
+import { ChallengeDescription, TestingMetadata } from "../assignment/types.js";
+import { TestRecord, UnrelatedExistingTest } from "./types.js";
 
 export interface ExistingTestMappingResult {
   records: TestRecord[];

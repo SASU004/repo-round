@@ -1,13 +1,14 @@
 import { spawnSync } from "child_process";
 import { existsSync } from "fs";
-import { join } from "path";
-import { findPythonExecutable } from "../analysis";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import { findPythonExecutable } from "../analysis/index.js";
 import {
   GenerationError,
   TransformErrorDetail,
   TransformResult,
   TransformTarget,
-} from "./types";
+} from "./types.js";
 
 export function transformPythonSources(
   root: string,
@@ -19,7 +20,14 @@ export function transformPythonSources(
     return { files: [], errors: [] };
   }
 
-  const helperPath = join(__dirname, "..", "..", "..", "python", "source_transformer.py");
+  const helperPath = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    "..",
+    "python",
+    "source_transformer.py",
+  );
   if (!existsSync(helperPath)) {
     throw new GenerationError(
       "transform-failed",

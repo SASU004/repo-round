@@ -1,7 +1,8 @@
 import { spawnSync } from "child_process";
 import { existsSync } from "fs";
-import { join } from "path";
-import { ClassInfo, FunctionInfo, ImportInfo } from "./types";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import { ClassInfo, FunctionInfo, ImportInfo } from "./types.js";
 
 export interface ParsedFile {
   path: string;
@@ -70,7 +71,14 @@ export function parsePythonFiles(
     return [];
   }
 
-  const helperPath = join(__dirname, "..", "..", "..", "python", "ast_parser.py");
+  const helperPath = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    "..",
+    "python",
+    "ast_parser.py",
+  );
   if (!existsSync(helperPath)) {
     throw new Error(`Python analyser helper not found at ${helperPath}`);
   }

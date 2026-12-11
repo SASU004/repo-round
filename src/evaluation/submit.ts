@@ -3,15 +3,15 @@ import {
   findSessionDirectory,
   loadSession,
   submitAssessment,
-} from "../session";
-import { EvaluateSessionInput, EvaluationError, ReportLocation } from "./types";
-import { evaluateSession } from "./evaluate";
+} from "../session/index.js";
+import { EvaluateSessionInput, EvaluationError, ReportLocation } from "./types.js";
+import { evaluateSession } from "./evaluate.js";
 import {
   evaluationReportPaths,
   formatEvaluationSummary,
   loadReportLocation,
   writeEvaluationReports,
-} from "./report";
+} from "./report.js";
 
 export interface SubmitWithEvaluationOptions {
   timeoutMs?: number;
@@ -21,9 +21,9 @@ export interface SubmitWithEvaluationOptions {
 
 export interface SubmitWithEvaluationResult {
   sessionDirectory: string;
-  session: import("../session").AssessmentSession;
-  outcome: import("../session").SubmitOutcome;
-  evaluation: import("./types").EvaluationReport;
+  session: import("../session/index.js").AssessmentSession;
+  outcome: import("../session/index.js").SubmitOutcome;
+  evaluation: import("./types.js").EvaluationReport;
   reportJsonPath: string;
   reportMarkdownPath: string;
   reportCreated: boolean;

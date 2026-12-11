@@ -1,4 +1,4 @@
-export * from "./types";
+export * from "./types.js";
 export {
   extractDoctestCases,
   generatedClassName,
@@ -6,16 +6,16 @@ export {
   moduleNameFor,
   renderDoctestTestFile,
   type RenderDoctestTestInput,
-} from "./doctest";
-export { mapExistingTests, type ExistingTestMappingResult } from "./mapping";
+} from "./doctest.js";
+export { mapExistingTests, type ExistingTestMappingResult } from "./mapping.js";
 export {
   generateTestArtifacts,
   type GenerateTestArtifactsInput,
   type GeneratedTestArtifactsResult,
-} from "./generate";
+} from "./generate.js";
 export {
   validateGeneratedTests,
   type ChallengeValidationOutcome,
   type ValidateGeneratedTestsInput,
-} from "./validate";
-export { prepareAssessmentTests } from "./prepare";
+} from "./validate.js";
+export { prepareAssessmentTests } from "./prepare.js";

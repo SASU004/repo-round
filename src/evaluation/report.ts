@@ -14,7 +14,7 @@ import {
   EvaluationReport,
   ReportLocation,
   TestCategoryStats,
-} from "./types";
+} from "./types.js";
 
 export const REPORT_JSON_FILENAME = "report.json";
 export const REPORT_MARKDOWN_FILENAME = "report.md";

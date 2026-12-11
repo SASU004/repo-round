@@ -12,8 +12,8 @@ import {
 import { tmpdir } from "os";
 import { dirname, join, relative } from "path";
 import { after, describe, it } from "node:test";
-import { runCli } from "../src/cli/commands";
-import { readSession } from "../src/session";
+import { runCli } from "../src/cli/commands.js";
+import { readSession } from "../src/session/index.js";
 
 const temporaryDirectories: string[] = [];
 const START = "2026-03-04T10:00:00.000Z";

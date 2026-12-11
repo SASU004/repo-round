@@ -1,19 +1,19 @@
 import { createHash } from "crypto";
 import { basename } from "path";
-import { FunctionInfo, RepositoryAnalysis } from "../analysis";
+import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
 import {
   AssignmentConfiguration,
   AssignmentInfo,
   ChallengeDescription,
   TestingMetadata,
-} from "../assignment/types";
-import { Candidate } from "../selection";
-import { TestGenerationMetadata } from "../testprep/types";
+} from "../assignment/types.js";
+import { Candidate } from "../selection/index.js";
+import { TestGenerationMetadata } from "../testprep/types.js";
 import {
   AssessmentManifest,
   ManifestChallenge,
   TransformChange,
-} from "./types";
+} from "./types.js";
 
 export function challengeIdFor(functionInfo: FunctionInfo): string {
   const digest = createHash("sha256")

@@ -1,13 +1,13 @@
 import { resolve } from "path";
-import { parsePythonFiles } from "./pythonParser";
-import { findRepositoryRoot, isTestFile, scanRepository } from "./scan";
+import { parsePythonFiles } from "./pythonParser.js";
+import { findRepositoryRoot, isTestFile, scanRepository } from "./scan.js";
 import {
   ClassInfo,
   FunctionInfo,
   ImportInfo,
   ParsingError,
   RepositoryAnalysis,
-} from "./types";
+} from "./types.js";
 
 export interface AnalyzeOptions {
   root?: string;

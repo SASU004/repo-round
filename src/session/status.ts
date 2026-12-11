@@ -6,8 +6,8 @@ import {
   loadSession,
   remainingMilliseconds,
   sessionPaths,
-} from "./storage";
-import { AssessmentSession, SessionError } from "./types";
+} from "./storage.js";
+import { AssessmentSession, SessionError } from "./types.js";
 
 export interface SessionStatus {
   sessionDirectory: string;

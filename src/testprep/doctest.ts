@@ -1,4 +1,4 @@
-import { DoctestCase } from "./types";
+import { DoctestCase } from "./types.js";
 
 function normalizeNewlines(value: string): string {
   return value.replace(/\r\n?/g, "\n");

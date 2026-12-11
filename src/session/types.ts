@@ -1,4 +1,4 @@
-import { DetectedTestFramework } from "../assignment/types";
+import { DetectedTestFramework } from "../assignment/types.js";
 
 export type SessionState =
   | "preparing"

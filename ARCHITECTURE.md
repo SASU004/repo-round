@@ -327,40 +327,57 @@ context builders, responsibilities and permissions.
 
 ### AI Framework and Runtime
 
-- The planned primary AI integration framework is **Vercel AI SDK 7.1**.
-- Before implementation, verify the latest stable compatible versions of the AI SDK, provider
-  adapters and Zod; the version recorded here is a planning baseline, not a dependency claim.
-- AI SDK 7.1 targets **Node.js 22 or newer** and uses **ESM**. The current project is
-  CommonJS (`"type": "commonjs"`, `module: Node16`) with `engines.node >= 20`, so ESM and
-  runtime migration are planned M9A/M10 work. The existing CLI must keep building and passing
-  tests throughout that migration.
+- The AI integration uses **Vercel AI SDK 7.1** (`ai@7.1.4`) with **Zod 4**.
+- The project targets **Node.js 22 or newer** and is **ESM** (`"type": "module"`,
+  `module: NodeNext`). The CLI entry point and bin path remain `dist/src/index.js`.
 - Structured LLM output is validated with **Zod** before it reaches the deterministic
-  pipeline.
-- Vercel AI Gateway is not required and must never become a mandatory intermediary.
+  pipeline. Generation is wrapped in an internal abstraction that resolves the configured
+  profile, creates a language model, and supports text generation, streaming, schema-validated
+  structured output and connectivity checks.
+- Provider failures are wrapped with actionable errors. API keys are redacted from error
+  messages before they are written to the terminal.
+- Vercel AI Gateway is not required and is never a mandatory intermediary.
 - No MCP servers, LangChain, LangGraph, LlamaIndex or other agent frameworks are introduced.
   Context retrieval is application-side and bounded.
 
+The implementation lives in `src/ai`:
+
+- `types.ts` — provider/profile/config/runtime contracts and `AiError`.
+- `providers.ts` — provider registry and language-model creation.
+- `config.ts` — schema-validated configuration, OS-specific paths and atomic writes.
+- `credentials.ts` — OS credential store, in-memory test store and environment fallback.
+- `runtime.ts` — text, streaming and structured generation plus connectivity tests.
+- `configCli.ts` — `config`, `config show` and `config test` behavior.
+- `providerTestCli.ts` — subprocess used by `config test` so the synchronous CLI can run an
+  asynchronous provider check without changing its public contract.
+
 ### Shared Provider Registry
 
-Provider integrations are modular adapters behind one extensible registry. Planned packages:
+Provider integrations are modular adapters behind one extensible registry. Installed adapters:
 
-- **Official AI SDK providers:** `@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/google`
-  and `@ai-sdk/deepseek`, plus other official AI SDK providers where useful.
-- **Community providers:** `@openrouter/ai-sdk-provider` for OpenRouter, including selected
-  free models where available, and `ai-sdk-ollama` for local Ollama inference.
-- **Compatible endpoints:** `@ai-sdk/openai-compatible` for LM Studio, self-hosted servers and
-  other OpenAI-compatible APIs; custom adapters use the same registry interface.
+- **Official AI SDK providers:** `@ai-sdk/openai@4.0.133`, `@ai-sdk/anthropic@4.0.119`,
+  `@ai-sdk/google@4.0.138` and `@ai-sdk/deepseek@3.0.97`.
+- **Community providers:** `@openrouter/ai-sdk-provider@3.1.0` for OpenRouter and
+  `ai-sdk-ollama@4.7.0` for local Ollama inference.
+- **Compatible endpoints:** `@ai-sdk/openai-compatible@3.0.104` for LM Studio, self-hosted
+  servers and other OpenAI-compatible APIs. A base URL is required; the registry supplies the
+  provider name.
+- New adapters implement the same `ProviderDefinition` contract in `src/ai/providers.ts`.
 
 A user selects a provider and model. Repo Round never silently switches providers and does
 not hard-code a permanently fixed model list; model identifiers are configuration, not
-constants. Assessment generation and candidate assistance may use separate providers and
-models.
+constants. Assessment generation and candidate assistance have separate profile entries and
+may use the same or different providers and models.
 
-The planned `repo-round config` interface manages provider selection, model selection, API
-credentials, local endpoint URLs and local model names. Credentials use an OS credential-store
-abstraction with environment-variable support. They must never be written into project files,
-candidate workspaces, manifests, reports or logs. Repo Round ships no inference service and
-does not proxy requests through a hosted backend.
+`repo-round config` manages provider selection, model selection, API credentials, local
+endpoint URLs and local model names. Configuration is stored in a user-level OS directory
+(`%APPDATA%/repo-round` on Windows, `~/Library/Application Support/repo-round` on macOS and
+`$XDG_CONFIG_HOME/repo-round` or `~/.config/repo-round` elsewhere), overridable with
+`REPO_ROUND_CONFIG_DIR` for tests or isolated setups. API keys use the OS credential store
+through `@napi-rs/keyring@2.1.2`; environment variables are the fallback. Credentials are never
+written into project files, candidate workspaces, manifests, reports, logs, errors or command
+line arguments. `repo-round config show` reports only whether a credential is configured;
+`repo-round config test` performs a real provider request only when explicitly invoked.
 
 Free models may be offered by some providers. Repo Round documents how to select them where
 available but does not promise permanent availability, quotas or equal quality. Local
@@ -512,16 +529,17 @@ would require a remote evaluator, which is out of scope.
 3. Generated-test scope beyond explicit doctest examples, including natural-language or
    LLM-assisted specification extraction.
 4. Validation strictness, framework-specific runners and timeout defaults.
-5. Default provider/model guidance and configuration UX; the architecture establishes Vercel
-   AI SDK and the registry, but no default provider is selected. Whether LLM assignment text is
-   offered alongside the deterministic version remains open.
+5. Default provider/model guidance and configuration UX; the registry and `repo-round config`
+   are implemented, but no provider or model is selected by default. Whether LLM assignment
+   text is offered alongside the deterministic version remains open.
 6. Stale-session UX and cleanup automation; current behavior refuses overwrite and requires
    the user to move or delete the old session.
 7. Report contents beyond objective test results, and whether weighted scoring or qualitative
    feedback is justified.
 8. Test-to-challenge mapping beyond name/source heuristics.
-9. ESM/Node migration mechanics for AI SDK 7.1: raise `engines.node`, convert the CommonJS
-   build and test layout, and verify all existing CLI behavior and packaged bin paths.
+9. ESM/Node migration is complete: `engines.node` is `>=22`, the build and tests use ESM with
+   NodeNext resolution, and the packaged bin path remains `dist/src/index.js`. Remaining
+   packaged-install verification belongs to M10.
 10. Candidate Assistant scope and retrieval limits: how much surrounding code to include,
     how to bound conversation history, and how strongly to enforce progressive hints.
 11. Provider-specific structured-output support and fallback behavior when a selected model

@@ -1,15 +1,15 @@
-import { RepositoryAnalysis } from "../analysis";
-import { FILTER_RULES } from "./filter";
-import { dependencyComplexity } from "./metrics";
-import { scoreFunction } from "./scoring";
+import { RepositoryAnalysis } from "../analysis/index.js";
+import { FILTER_RULES } from "./filter.js";
+import { dependencyComplexity } from "./metrics.js";
+import { scoreFunction } from "./scoring.js";
 import {
   classifyTestEvidence,
   collectTestEvidence,
-} from "./testEvidence";
+} from "./testEvidence.js";
 import {
   Candidate,
   ResolvedSelectionConfig,
-} from "./types";
+} from "./types.js";
 
 export function identifyCandidates(
   analysis: RepositoryAnalysis,

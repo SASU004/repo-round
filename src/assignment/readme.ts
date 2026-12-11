@@ -1,9 +1,9 @@
 import { homedir } from "os";
-import { RepositoryAnalysis } from "../analysis";
+import { RepositoryAnalysis } from "../analysis/index.js";
 import {
   ChallengeDescription,
   TestingMetadata,
-} from "./types";
+} from "./types.js";
 
 export interface RenderAssignmentInput {
   analysis: RepositoryAnalysis;

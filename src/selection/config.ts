@@ -1,7 +1,7 @@
 import {
   ResolvedSelectionConfig,
   SelectionConfig,
-} from "./types";
+} from "./types.js";
 
 export const DEFAULT_SELECTION_CONFIG: ResolvedSelectionConfig = {
   count: 4,

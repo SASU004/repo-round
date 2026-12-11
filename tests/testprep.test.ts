@@ -11,9 +11,9 @@ import {
 import { tmpdir } from "os";
 import { dirname, join, relative } from "path";
 import { after, describe, it } from "node:test";
-import { analyzeRepository } from "../src/analysis";
-import { generateAssessment } from "../src/generation";
-import { selectChallenges } from "../src/selection";
+import { analyzeRepository } from "../src/analysis/index.js";
+import { generateAssessment } from "../src/generation/index.js";
+import { selectChallenges } from "../src/selection/index.js";
 
 const temporaryDirectories: string[] = [];
 

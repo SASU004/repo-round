@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Turn an existing codebase into a timed, AI-assisted coding assessment.",
   "private": true,
-  "type": "commonjs",
+  "type": "module",
   "main": "dist/src/index.js",
   "bin": {
     "repo-round": "dist/src/index.js"
@@ -18,7 +18,7 @@
     "start": "node dist/src/index.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "keywords": [
     "assessment",
@@ -29,5 +29,17 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/deepseek": "^3.0.97",
+    "@ai-sdk/google": "^4.0.138",
+    "@ai-sdk/openai": "^4.0.133",
+    "@ai-sdk/openai-compatible": "^3.0.104",
+    "@napi-rs/keyring": "^2.1.2",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.4",
+    "ai-sdk-ollama": "^4.7.0",
+    "zod": "^4.6.7"
   }
 }

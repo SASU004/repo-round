@@ -1,12 +1,12 @@
 import { readFileSync } from "fs";
-import { RepositoryAnalysis, ScannedFile } from "../analysis";
-import { DependencyInfo } from "./project";
+import { RepositoryAnalysis, ScannedFile } from "../analysis/index.js";
+import { DependencyInfo } from "./project.js";
 import {
   DetectedTestFramework,
   ExistingTestInfo,
   TestFileInventory,
   TestingMetadata,
-} from "./types";
+} from "./types.js";
 
 export function isTestFunctionName(name: string): boolean {
   return /^test(?:_|$|[A-Z])/.test(name);

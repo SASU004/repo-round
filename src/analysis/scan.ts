@@ -1,6 +1,6 @@
 import { Dirent, existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { dirname, join, resolve } from "path";
-import { IgnoreMatcher } from "./ignore";
+import { IgnoreMatcher } from "./ignore.js";
 
 export interface ScannedFile {
   relativePath: string;

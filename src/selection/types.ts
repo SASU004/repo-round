@@ -1,4 +1,4 @@
-import { FunctionInfo } from "../analysis";
+import { FunctionInfo } from "../analysis/index.js";
 
 export type TestEvidence = "strong" | "weak" | "none";
 

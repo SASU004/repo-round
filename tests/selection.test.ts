@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "os";
 import { dirname, join, relative } from "path";
 import { after, describe, it } from "node:test";
-import { analyzeRepository } from "../src/analysis";
-import { selectChallenges } from "../src/selection";
+import { analyzeRepository } from "../src/analysis/index.js";
+import { selectChallenges } from "../src/selection/index.js";
 
 const temporaryDirectories: string[] = [];
 

@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { AssessmentManifest } from "../generation";
-import { sessionPaths } from "../session/storage";
-import { AssessmentSession } from "../session/types";
-import { TestGenerationReport, TestRecord } from "../testprep";
-import { executeTests } from "./execute";
+import { AssessmentManifest } from "../generation/index.js";
+import { sessionPaths } from "../session/storage.js";
+import { AssessmentSession } from "../session/types.js";
+import { TestGenerationReport, TestRecord } from "../testprep/index.js";
+import { executeTests } from "./execute.js";
 import {
   ChallengeCompletionStatus,
   ChallengeEvaluation,
@@ -19,7 +19,7 @@ import {
   ScoringBreakdown,
   TestCategoryStats,
   TimeMetrics,
-} from "./types";
+} from "./types.js";
 
 function emptyStats(): TestCategoryStats {
   return {

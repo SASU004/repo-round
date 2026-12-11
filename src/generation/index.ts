@@ -1,6 +1,6 @@
-export * from "./types";
-export { generateAssessment } from "./generate";
-export { challengeIdFor } from "./manifest";
-export { transformPythonSources } from "./pythonTransform";
-export { copyRepositoryToWorkspace } from "./workspace";
-export { storeReferenceSolutions } from "./reference";
+export * from "./types.js";
+export { generateAssessment } from "./generate.js";
+export { challengeIdFor } from "./manifest.js";
+export { transformPythonSources } from "./pythonTransform.js";
+export { copyRepositoryToWorkspace } from "./workspace.js";
+export { storeReferenceSolutions } from "./reference.js";

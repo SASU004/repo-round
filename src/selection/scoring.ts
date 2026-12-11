@@ -1,6 +1,6 @@
-import { FunctionInfo } from "../analysis";
-import { dependencyComplexity, meaningfulParameters } from "./metrics";
-import { TestEvidence } from "./types";
+import { FunctionInfo } from "../analysis/index.js";
+import { dependencyComplexity, meaningfulParameters } from "./metrics.js";
+import { TestEvidence } from "./types.js";
 
 export interface ScoreResult {
   score: number;

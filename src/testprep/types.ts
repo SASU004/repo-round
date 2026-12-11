@@ -1,5 +1,5 @@
-import { FunctionInfo, RepositoryAnalysis } from "../analysis";
-import { ChallengeDescription, TestingMetadata } from "../assignment/types";
+import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
+import { ChallengeDescription, TestingMetadata } from "../assignment/types.js";
 
 export type TestSource = "existing" | "generated";
 export type TestVisibility = "candidate-visible" | "private";

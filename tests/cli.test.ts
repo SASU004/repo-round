@@ -1,10 +1,11 @@
 import { strict as assert } from "assert";
 import { spawnSync } from "child_process";
-import { join } from "path";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { describe, it } from "node:test";
-import { COMMANDS, runCli } from "../src/cli/commands";
+import { COMMANDS, runCli } from "../src/cli/commands.js";
 
-const cliPath = join(__dirname, "..", "src", "index.js");
+const cliPath = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "index.js");
 
 function run(args: string[]) {
   return spawnSync(process.execPath, [cliPath, ...args], { encoding: "utf8" });
@@ -28,14 +29,14 @@ describe("CLI", () => {
     assert.match(result.stdout.trim(), /^\d+\.\d+\.\d+$/);
   });
 
-  it("registers the four MVP commands", () => {
+  it("registers every MVP command", () => {
     assert.deepEqual(
       COMMANDS.map((command) => command.name),
-      ["start", "test", "status", "submit", "report"],
+      ["start", "test", "status", "submit", "report", "config"],
     );
   });
 
-  for (const name of ["start", "test", "status", "submit", "report"]) {
+  for (const name of ["start", "test", "status", "submit", "report", "config"]) {
     it(`shows ${name} command help`, () => {
       const result = run([name, "--help"]);
 

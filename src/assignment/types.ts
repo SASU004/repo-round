@@ -1,5 +1,5 @@
-import { RepositoryAnalysis } from "../analysis";
-import { Candidate, ResolvedSelectionConfig } from "../selection";
+import { RepositoryAnalysis } from "../analysis/index.js";
+import { Candidate, ResolvedSelectionConfig } from "../selection/index.js";
 
 export type DetectedTestFramework =
   | "pytest"

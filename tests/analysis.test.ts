@@ -16,7 +16,7 @@ import {
   analyzeRepository,
   findRepositoryRoot,
   parsePythonFiles,
-} from "../src/analysis";
+} from "../src/analysis/index.js";
 
 const temporaryDirectories: string[] = [];
 

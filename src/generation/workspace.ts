@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, mkdirSync, statSync } from "fs";
 import { dirname, join } from "path";
-import { scanProjectFiles } from "../analysis";
-import { IgnoreMatcher } from "../analysis/ignore";
+import { scanProjectFiles } from "../analysis/index.js";
+import { IgnoreMatcher } from "../analysis/ignore.js";
 
 export interface CopyWorkspaceOptions {
   excludePatterns?: string[];

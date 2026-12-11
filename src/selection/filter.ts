@@ -1,6 +1,6 @@
-import { FunctionInfo } from "../analysis";
-import { dependencyComplexity, meaningfulParameters } from "./metrics";
-import { ExclusionCode, ResolvedSelectionConfig } from "./types";
+import { FunctionInfo } from "../analysis/index.js";
+import { dependencyComplexity, meaningfulParameters } from "./metrics.js";
+import { ExclusionCode, ResolvedSelectionConfig } from "./types.js";
 
 export interface FilterContext {
   config: ResolvedSelectionConfig;

@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { RepositoryAnalysis } from "../analysis";
-import { TestEvidence } from "./types";
+import { RepositoryAnalysis } from "../analysis/index.js";
+import { TestEvidence } from "./types.js";
 
 export interface TestEvidenceStats {
   files: number;

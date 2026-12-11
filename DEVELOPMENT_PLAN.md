@@ -147,20 +147,20 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/evaluation.test.ts` plus the existing M1–M7 suites; `npm test` passes 70/72 (2 platform-specific tests skipped on Windows).
 
-## M9A — LLM Provider Infrastructure (Upcoming)
+## M9A — LLM Provider Infrastructure (Complete)
 
-Documentation architecture is established; implementation has not started.
+- [x] Migrate to Node.js 22+ and ESM: `"type": "module"`, `engines.node >= 22`, TypeScript `module`/`moduleResolution` set to `NodeNext`, relative imports with `.js` extensions and `__dirname` replaced with `import.meta.url`. The bin path remains `dist/src/index.js`.
+- [x] Add the Vercel AI SDK 7.1 and Zod dependencies after verifying compatible versions.
+- [x] Define provider-adapter contracts for text generation, streaming and structured output.
+- [x] Implement the extensible provider registry with OpenAI, Anthropic, Google, DeepSeek, OpenRouter, Ollama and OpenAI-compatible adapters.
+- [x] Implement provider/model configuration with separate selections for assessment generation and candidate assistance.
+- [x] Implement OS credential-storage abstraction with environment-variable fallback; keep secrets out of project files, sessions, manifests, reports and logs.
+- [x] Add the `repo-round config` interface for provider, model, credentials and local endpoints, including `config show` and `config test`.
+- [x] Preserve deterministic operation when no provider is configured.
 
-- [ ] Review and plan the Node.js 22+ and ESM migration required by Vercel AI SDK 7.1, including `package.json`, TypeScript module settings, tests and bin entry points.
-- [ ] Add the planned Vercel AI SDK 7.1 and Zod dependencies after verifying the latest stable compatible versions.
-- [ ] Define provider-adapter contracts for text generation, streaming and structured output.
-- [ ] Implement the extensible provider registry with OpenAI, Anthropic, Google, DeepSeek, OpenRouter, Ollama and OpenAI-compatible adapters.
-- [ ] Implement provider/model configuration with separate selections for assessment generation and candidate assistance.
-- [ ] Implement OS credential-storage abstraction with environment-variable fallback; keep secrets out of project files, sessions, manifests, reports and logs.
-- [ ] Add the planned `repo-round config` interface for provider, model, credentials and local endpoints.
-- [ ] Preserve deterministic operation when no provider is configured.
+**Implementation:** `src/ai/{types,providers,config,credentials,runtime,configCli,providerTestCli,index}.ts`. Installed: `ai@7.1.4`, `zod@4.6.7`, `@ai-sdk/openai@4.0.133`, `@ai-sdk/anthropic@4.0.119`, `@ai-sdk/google@4.0.138`, `@ai-sdk/deepseek@3.0.97`, `@openrouter/ai-sdk-provider@3.1.0`, `ai-sdk-ollama@4.7.0`, `@ai-sdk/openai-compatible@3.0.104` and `@napi-rs/keyring@2.1.2`. Configuration is stored in a user-level OS directory outside the candidate workspace and overridable with `REPO_ROUND_CONFIG_DIR`. Automated provider tests use an injected SDK/model factory; `config test` uses a subprocess so the CLI remains synchronous. No Assessment Generator AI, Candidate Assistant AI, prompts or chat command were implemented.
 
-**Testing:** mocked provider-contract tests; configuration precedence and redaction tests; local-endpoint tests; build/tests passing after the runtime and module migration; deterministic fallback with no provider.
+**Testing:** `tests/ai.test.ts` covers configuration paths and atomic writes, profile separation, credential precedence and redaction, registry validation, text/stream/structured generation, schema rejection, connectivity results and CLI behavior. `npm test` passes **100 tests, 98 passed, 0 failed, 2 platform-specific tests skipped on Windows**. Real-provider tests are opt-in/manual; no network calls occur in the automated suite.
 
 ## M9B — Assessment Generator AI (Upcoming)
 
@@ -227,7 +227,7 @@ Documentation architecture is established; implementation has not started.
 | M6 Test Generation & Validation | complete |
 | M7 Workspace & Session | complete |
 | M8 Execution & Reporting | complete |
-| M9A LLM Provider Infrastructure | upcoming |
+| M9A LLM Provider Infrastructure | complete |
 | M9B Assessment Generator AI | upcoming |
 | M9C Candidate Assistant AI | upcoming |
 | M9D AI Guardrails, Context Isolation & Testing | upcoming |

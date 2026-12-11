@@ -1,6 +1,6 @@
-import { DetectedTestFramework } from "../assignment/types";
-import { AssessmentManifest } from "../generation";
-import { TestRecord } from "../testprep";
+import { DetectedTestFramework } from "../assignment/types.js";
+import { AssessmentManifest } from "../generation/index.js";
+import { TestRecord } from "../testprep/index.js";
 
 export type ChallengeCompletionStatus =
   | "completed"
@@ -153,7 +153,7 @@ export class EvaluationError extends Error {
 
 export interface EvaluateSessionInput {
   sessionDirectory: string;
-  session: import("../session").AssessmentSession;
+  session: import("../session/index.js").AssessmentSession;
   submissionAt: string;
   timeoutMs?: number;
   pythonPath?: string;
@@ -168,8 +168,8 @@ export interface SubmitEvaluationOptions {
 
 export interface EvaluationSubmissionResult {
   sessionDirectory: string;
-  session: import("../session").AssessmentSession;
-  outcome: import("../session").SubmitOutcome;
+  session: import("../session/index.js").AssessmentSession;
+  outcome: import("../session/index.js").SubmitOutcome;
   evaluation: EvaluationReport;
   reportJsonPath: string;
   reportMarkdownPath: string;

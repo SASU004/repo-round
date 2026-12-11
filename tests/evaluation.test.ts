@@ -10,17 +10,17 @@ import {
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { after, describe, it } from "node:test";
-import { runCli } from "../src/cli/commands";
+import { runCli } from "../src/cli/commands.js";
 import {
   EvaluationError,
   evaluateSession,
   evaluationReportPaths,
   writeEvaluationReports,
-} from "../src/evaluation";
-import type { EvaluationReport } from "../src/evaluation";
-import { readSession } from "../src/session";
-import type { AssessmentSession } from "../src/session";
-import type { TestGenerationReport, TestRecord } from "../src/testprep";
+} from "../src/evaluation/index.js";
+import type { EvaluationReport } from "../src/evaluation/index.js";
+import { readSession } from "../src/session/index.js";
+import type { AssessmentSession } from "../src/session/index.js";
+import type { TestGenerationReport, TestRecord } from "../src/testprep/index.js";
 
 const temporaryDirectories: string[] = [];
 const ASSESSMENT_ID = "assessment-evaluation-fixture";

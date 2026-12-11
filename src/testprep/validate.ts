@@ -8,14 +8,14 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { findPythonExecutable } from "../analysis";
-import { copyRepositoryToWorkspace } from "../generation/workspace";
+import { findPythonExecutable } from "../analysis/index.js";
+import { copyRepositoryToWorkspace } from "../generation/workspace.js";
 import {
   GeneratedTestArtifact,
   TestPreparationError,
   ValidationRun,
   ValidationStatus,
-} from "./types";
+} from "./types.js";
 
 export interface ValidateGeneratedTestsInput {
   sourceRoot: string;

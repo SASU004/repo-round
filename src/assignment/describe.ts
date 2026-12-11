@@ -1,11 +1,11 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { FunctionInfo, RepositoryAnalysis } from "../analysis";
+import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
 import {
   ChallengeDescription,
   RelatedTest,
   TestingMetadata,
-} from "./types";
+} from "./types.js";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

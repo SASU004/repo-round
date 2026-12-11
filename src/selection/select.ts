@@ -1,14 +1,14 @@
-import { RepositoryAnalysis } from "../analysis";
-import { resolveSelectionConfig } from "./config";
-import { FILTER_RULES } from "./filter";
-import { identifyCandidates } from "./identify";
+import { RepositoryAnalysis } from "../analysis/index.js";
+import { resolveSelectionConfig } from "./config.js";
+import { FILTER_RULES } from "./filter.js";
+import { identifyCandidates } from "./identify.js";
 import {
   Candidate,
   ExclusionCode,
   RejectionReasonSummary,
   SelectionConfig,
   SelectionReport,
-} from "./types";
+} from "./types.js";
 
 function compareCandidates(left: Candidate, right: Candidate): number {
   return (

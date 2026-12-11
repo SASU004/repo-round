@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join, relative } from "path";
-import { FunctionInfo, RepositoryAnalysis } from "../analysis";
-import { extractDoctestCases, generatedMethodName, moduleNameFor, renderDoctestTestFile } from "./doctest";
-import { GeneratedTestArtifact, TestRecord } from "./types";
+import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
+import { extractDoctestCases, generatedMethodName, moduleNameFor, renderDoctestTestFile } from "./doctest.js";
+import { GeneratedTestArtifact, TestRecord } from "./types.js";
 
 export interface GenerateTestArtifactsInput {
   analysis: RepositoryAnalysis;

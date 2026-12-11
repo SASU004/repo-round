@@ -1,19 +1,19 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { basename, join, relative } from "path";
-import { scanProjectFiles } from "../analysis";
-import { buildChallengeDescriptions } from "./describe";
+import { scanProjectFiles } from "../analysis/index.js";
+import { buildChallengeDescriptions } from "./describe.js";
 import {
   collectDependencies,
   discoverDocumentationFiles,
   extractProjectTitle,
-} from "./project";
-import { renderAssignmentReadme } from "./readme";
-import { discoverTestingMetadata } from "./tests";
+} from "./project.js";
+import { renderAssignmentReadme } from "./readme.js";
+import { discoverTestingMetadata } from "./tests.js";
 import {
   AssignmentBuildInput,
   AssignmentBuildResult,
   AssignmentInfo,
-} from "./types";
+} from "./types.js";
 
 function choosePreservedReadmePath(workspace: string): string {
   let name = "PROJECT_README.md";

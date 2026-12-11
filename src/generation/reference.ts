@@ -5,7 +5,7 @@ import {
   ReferenceEntry,
   ReferenceManifest,
   SourceLocation,
-} from "./types";
+} from "./types.js";
 
 export interface ReferenceChallengeInput {
   challengeId: string;

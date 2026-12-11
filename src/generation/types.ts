@@ -1,20 +1,20 @@
-import { PythonParameter } from "../analysis";
+import { PythonParameter } from "../analysis/index.js";
 import {
   AssignmentConfiguration,
   AssignmentInfo,
   ChallengeDescription,
   TestingMetadata,
-} from "../assignment/types";
+} from "../assignment/types.js";
 import {
   TestGenerationMetadata,
   TestPreparationOptions,
-} from "../testprep/types";
+} from "../testprep/types.js";
 import {
   Candidate,
   SelectionConfig,
   SelectionReport,
   TestEvidence,
-} from "../selection";
+} from "../selection/index.js";
 
 export type GenerationErrorCode =
   | "no-challenges"

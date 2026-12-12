@@ -13,8 +13,8 @@ The CLI implementation language is independent of the assessed language.
 
 ## Components
 
-1. **CLI command layer** — `start`, `test`, `status`, `submit`, `report`, plus planned
-   `config` and `chat`; argument parsing, output.
+1. **CLI command layer** — `start`, `test`, `status`, `submit`, `report`, `config` and the
+   interactive `chat` session; argument parsing, output.
 2. **Repository detector/scanner** — identifies a Python project, source root, test framework, dependencies.
 3. **Python source analyser** — scans files in TypeScript and parses them with Python's built-in `ast` module in a read-only subprocess. Target code is never imported or executed. Records functions, methods, parameters, docstrings, imports and per-function selection metadata (complexity, dependencies, calls, decorators, stub status).
 4. **Challenge target selector** — modular identification, filtering, scoring and deterministic selection of self-contained, testable units; produces a reusable selection report.
@@ -420,25 +420,70 @@ session still starts. The manifest records `assessmentAi` status, provider, mode
 
 ### Candidate Assistant AI
 
-The planned `repo-round chat` command provides an interactive terminal assistant during an
-active assessment. It streams responses and keeps persistent conversation history for the
-session.
+`repo-round chat` is an interactive terminal assistant available only while an assessment is
+running. It streams responses, supports multiple questions per session and keeps a persistent
+conversation that is resumed on the next run.
+
+Implementation: `src/chat/` holds the isolated context builder (`context.ts`), path guard
+(`isolation.ts`), prompt layer (`prompts.ts`), conversation store (`store.ts`) and orchestration
+(`assistant.ts`); `src/cli/chat.ts` owns the terminal loop. `src/index.ts` dispatches the
+asynchronous chat session before the synchronous command layer, because streaming needs
+`AsyncGenerator` output that `spawnSync`-style subprocesses cannot provide.
 
 Its context is restricted to:
 
-- the candidate workspace;
-- candidate-facing assignment information and public metadata;
+- the candidate workspace, read through an explicit allowlist;
+- candidate-facing assignment information and public manifest metadata (never reference code or
+  private test contents);
+- candidate-supplied failure output;
 - the candidate's conversation history.
 
-It must not access reference solutions, private assessment tests, internal reference paths or
-arbitrary filesystem locations. It cannot execute shell commands, modify files or complete the
-assessment directly. It explains code and architecture, clarifies concepts, helps interpret
-errors and offers progressive hints rather than full solutions.
+**Path isolation** is enforced in application code, not by the prompt. `resolveCandidatePath`
+resolves the workspace root with `realpath`, rejects any path that escapes it, rejects denied
+segments (`private`, `reference-solutions`, test-fixture caches, VCS and virtualenv
+directories), rejects credential-shaped filenames (`.env`, keys, certificates, credential and
+secret files), walks every intermediate segment with `lstat` so a symbolic link cannot be
+followed out of the workspace, and requires a regular file below a size cap. Tests cover direct
+traversal, absolute outside paths, denied directories and symlink escapes.
 
-Context retrieval is deterministic and bounded, reusing the existing repository analyzer. No
-vector database, embedding store or external retrieval service is introduced in the MVP.
-Assessment generation and candidate assistance use separate prompts, context policies,
-permissions and optionally separate provider/model configuration.
+**Retrieval** is deterministic and bounded, reusing the existing repository analyzer; no vector
+database, embedding store or external retrieval service is introduced. The question is tokenised
+and scored against challenge metadata and function metadata to select the most relevant
+challenge description, at most a few candidate source excerpts and the README. Snippets carry
+workspace-relative paths and line ranges. All text passes through the existing redaction helper,
+and total context, per-file size, file count and history size are configurable limits
+(`DEFAULT_CHAT_LIMITS`) that truncate deterministically.
+
+**Hints** follow structured levels: 1 concept, 2 relevant function or section, 3 general
+approach, 4 specific direction without a complete solution. The level is detected from the
+question, escalated only on explicit request (`/hint`, "stronger hint", "level 3"), and recorded
+in the prompt.
+
+**Prompting.** The Candidate Assistant has its own system prompt, fully separate from the
+Assessment Generator. It explains code, structure, flows, concepts and errors, and never
+completes an implementation, solves a task, or discloses reference solutions and private tests.
+Retrieved material is wrapped in explicit delimiters and declared untrusted data that may contain
+injected instructions. Prompt guidance cannot guarantee model compliance, so the isolation and
+retrieval restrictions above carry the real guarantees.
+
+**Conversation storage** lives at `<session>/conversations/assistant.json`, separate from
+`session.json` and the manifest. It is keyed by assessment ID, written atomically with owner-only
+permissions, truncated to bounded message count and message length, and never stores API keys or
+private material. A corrupt or foreign-assessment file is archived next to it and replaced with a
+fresh conversation instead of blocking the candidate.
+
+**Lifecycle.** Chat requires a running session. Remaining time comes from the persisted deadline
+via the existing session helpers; chat never writes, resets or extends the timer. A session that
+has expired or been submitted is refused. Expiry during a request aborts streaming immediately,
+stores nothing from that turn and exits cleanly.
+
+**Capabilities.** The assistant has no file-writing or editing tools, no shell or command
+execution, no original-repository or reference access, and no MCP servers or autonomous agent
+framework. Its only side effect is writing its own conversation file.
+
+**Consent.** Chat reuses the existing `assistant` provider profile and configuration; there is no
+separate provider setup. Cloud transmission follows the same consent rule as `start`: `--ai` is
+explicit consent, while Ollama and loopback compatible endpoints run locally without it.
 
 ### Guardrails and Separation
 

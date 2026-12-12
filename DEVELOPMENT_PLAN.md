@@ -176,19 +176,21 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/m9b-ai.test.ts` covers profile selection, bounded context, secret exclusion/redaction, schema rejection, README integration, insufficient information, test-suggestion acceptance/rejection, consent, local providers, timeout/fallback, no private-path or reference leakage, original-repository preservation and CLI `--ai` opt-in. `npm test` passes **109 tests, 107 passed, 0 failed, 2 platform-specific tests skipped on Windows**. No network calls occur in the automated suite.
 
-## M9C — Candidate Assistant AI (Upcoming)
+## M9C — Candidate Assistant AI (Complete)
 
-- [ ] Implement the planned `repo-round chat` command with interactive terminal chat and streaming responses.
-- [ ] Persist conversation history for the active assessment.
-- [ ] Build a bounded deterministic retrieval layer using the existing repository analyzer.
-- [ ] Restrict context to the candidate workspace, candidate-facing assignment information and conversation history.
-- [ ] Deny access to reference solutions, private tests, internal reference paths and arbitrary filesystem locations.
-- [ ] Provide code explanation, architecture/concept clarification, error explanation and progressive hints without directly completing the assessment.
-- [ ] Provide no shell execution and no file modification.
-- [ ] Use separate prompts, permissions and configurable models from the Assessment Generator AI.
-- [ ] Do not introduce vector databases or embedding infrastructure.
+- [x] Implement the `repo-round chat` command with interactive terminal chat and streaming responses.
+- [x] Persist conversation history for the active assessment.
+- [x] Build a bounded deterministic retrieval layer using the existing repository analyzer.
+- [x] Restrict context to the candidate workspace, candidate-facing assignment information and conversation history.
+- [x] Deny access to reference solutions, private tests, internal reference paths and arbitrary filesystem locations.
+- [x] Provide code explanation, architecture/concept clarification, error explanation and progressive hints without directly completing the assessment.
+- [x] Provide no shell execution and no file modification.
+- [x] Use separate prompts, permissions and configurable models from the Assessment Generator AI.
+- [x] Do not introduce vector databases or embedding infrastructure.
 
-**Testing:** context-isolation tests proving no private paths/content; history persistence; streaming behavior; provider-failure handling; no shell or filesystem writes; guardrail behavior under adversarial prompts.
+**Implementation:** `src/chat/{types,isolation,context,prompts,store,assistant,index}.ts` and `src/cli/chat.ts`; `src/index.ts` dispatches `chat` to the asynchronous session before the synchronous command layer so responses can stream. Chat reuses the existing `assistant` provider profile and the `createAiRuntime`/`decideAiConsent` infrastructure — no duplicate provider configuration. `resolveCandidatePath` enforces the allowlist in application code: `realpath`-rooted resolution, rejection of traversal and absolute outside paths, denied segments (`private`, `reference-solutions`, test caches, VCS and virtualenv directories), credential-shaped filenames, and per-segment `lstat` checks that refuse symbolic links. Retrieval scores challenge and function metadata against the question to select the top challenge description, a few source excerpts with file/line references and the README; all text is redacted and bounded by configurable limits (16k characters of context, 6k per file, 4 files). The dedicated Candidate Assistant system prompt wraps retrieved material as untrusted data and forbids complete solutions, reference code and private tests. Hint levels 1–4 are detected from the question and escalated only on explicit request. Conversations are stored at `<session>/conversations/assistant.json`, keyed by assessment ID, written atomically with owner-only permissions, bounded in length, and corrupt or foreign files are archived rather than blocking the candidate. Lifecycle checks use the persisted deadline; expired or submitted sessions are refused, no timer is ever written, and expiry during a request aborts streaming without storing the partial turn. `--ai` grants cloud consent; Ollama and loopback endpoints are exempt. The assistant has no shell, file-writing or original-repository access and introduces no agent framework.
+
+**Testing:** `tests/m9c-chat.test.ts` (30 tests) covers branding/assessment header and remaining time, incremental streaming across turns, persistence and resume, prior-history inclusion, relevant-source selection, file/line references, configurable context caps, credential redaction, absence of private reference/test material, untrusted-content framing under adversarial README injection, traversal/absolute/private-directory/symlink rejection, byte-identical candidate workspace and original repository, absence of shell or file-write exports, hint levels, provider-failure isolation, corrupt/mismatched conversation archival, history bounds, `/clear` and `/help`, `/failure` attachment, cloud consent with and without `--ai`, loopback exemption, missing/expired/submitted sessions and mid-stream expiry. `npm test` passes **141 tests, 138 passed, 0 failed, 3 platform-specific tests skipped on Windows**. No network calls occur in the automated suite.
 
 ## M9D — AI Guardrails, Context Isolation and Testing (Upcoming)
 
@@ -231,7 +233,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M8 Execution & Reporting | complete |
 | M9A LLM Provider Infrastructure | complete |
 | M9B Assessment Generator AI | complete |
-| M9C Candidate Assistant AI | upcoming |
+| M9C Candidate Assistant AI | complete |
 | M9D AI Guardrails, Context Isolation & Testing | upcoming |
 | M10 Final Integration, Reliability & npm Release | upcoming |
 

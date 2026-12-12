@@ -32,11 +32,11 @@ describe("CLI", () => {
   it("registers every MVP command", () => {
     assert.deepEqual(
       COMMANDS.map((command) => command.name),
-      ["start", "test", "status", "submit", "report", "config"],
+      ["start", "chat", "test", "status", "submit", "report", "config"],
     );
   });
 
-  for (const name of ["start", "test", "status", "submit", "report", "config"]) {
+  for (const name of ["start", "chat", "test", "status", "submit", "report", "config"]) {
     it(`shows ${name} command help`, () => {
       const result = run([name, "--help"]);
 

@@ -43,6 +43,11 @@ export const COMMANDS: Command[] = [
     summary: "repo-round start [--duration <minutes>]",
   },
   {
+    name: "chat",
+    description: "Chat with the Candidate Assistant during an assessment.",
+    summary: "repo-round chat [--ai]",
+  },
+  {
     name: "test",
     description: "Run the prepared tests inside the candidate workspace.",
     summary: "repo-round test [--timeout <seconds>]",
@@ -128,8 +133,9 @@ ${commands}
 
 Options:
   --duration <minutes>  Assessment length for start (default: 60).
-  --ai                  Enable AI enrichment for start (consents to sending
-                        repository-derived context to the configured provider).
+  --ai                  Enable AI enrichment for start and consent to sending
+                        repository-derived context to the cloud provider;
+                        grants the same consent for chat.
   --timeout <seconds>   Test/evaluation timeout for test and submit (default: 300).
   -h, --help            Show help.
   -v, --version         Show version.
@@ -142,7 +148,9 @@ function commandHelp(command: Command): string {
   const options =
     command.name === "start"
       ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
-      : command.name === "test" || command.name === "submit"
+      : command.name === "chat"
+        ? "\nUsage:\n  repo-round chat [--ai]\n\nOptions:\n  --ai  Consent to sending candidate context to a cloud provider.\n"
+        : command.name === "test" || command.name === "submit"
         ? "\nOptions:\n  --timeout <seconds>  Test/evaluation timeout (default: 300).\n"
         : command.name === "config"
           ? "\nSubcommands:\n  show   Show the saved AI profiles without revealing API keys.\n  test   Check connectivity for every configured profile.\n\nWith no subcommand, starts the interactive configuration.\n"
@@ -352,6 +360,30 @@ export function runCli(
       });
       write(formatStart(result));
       return 0;
+    }
+
+    if (command.name === "chat") {
+      // The interactive session is started by the CLI entry point, which can
+      // await it. This branch only serves help and option validation.
+      for (const argument of args) {
+        if (argument === "-h" || argument === "--help") {
+          write(commandHelp(command));
+          return 0;
+        }
+        if (argument !== "--ai") {
+          write(
+            formatFailure(
+              "Chat",
+              new CliUsageError(`Unknown option for chat: ${argument}`),
+            ),
+          );
+          return 1;
+        }
+      }
+      write(
+        "The Candidate Assistant requires an interactive terminal. Run `repo-round chat` from your assessment directory.\n",
+      );
+      return 1;
     }
 
     if (command.name === "test") {

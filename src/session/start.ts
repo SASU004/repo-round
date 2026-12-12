@@ -4,8 +4,14 @@ import { analyzeRepository, findRepositoryRoot } from "../analysis/index.js";
 import {
   AssessmentGenerationResult,
   GenerationError,
+  challengeIdFor,
   generateAssessment,
 } from "../generation/index.js";
+import {
+  AssessmentAiGenerator,
+  AssessmentAiSettings,
+  planAssessmentAi,
+} from "../ai/assessment/index.js";
 import { SelectionConfig, selectChallenges } from "../selection/index.js";
 import { TestPreparationOptions } from "../testprep/index.js";
 import {
@@ -20,6 +26,18 @@ import {
 } from "./storage.js";
 import { AssessmentSession, SessionError } from "./types.js";
 
+export interface StartAssessmentAiOptions {
+  /** Whether the user requested AI enrichment. */
+  enabled: boolean;
+  /** Explicit consent to send repository-derived source to a cloud provider. */
+  consent: boolean;
+  settings?: AssessmentAiSettings;
+  generator?: AssessmentAiGenerator;
+  configDirectory?: string;
+  environment?: NodeJS.ProcessEnv;
+  maxContextCharacters?: number;
+}
+
 export interface StartAssessmentOptions {
   cwd: string;
   durationMinutes?: number;
@@ -33,6 +51,8 @@ export interface StartAssessmentOptions {
   excludePatterns?: string[];
   /** Injected clock for deterministic tests. */
   now?: () => Date;
+  /** Optional Assessment Generator enrichment. Disabled by default. */
+  ai?: StartAssessmentAiOptions;
 }
 
 export interface StartAssessmentResult {
@@ -116,6 +136,21 @@ export function startAssessment(
   const analysis = analyzeRepository(repositoryRoot);
   const selectionReport = selectChallenges(analysis, options.selection);
 
+  const aiPlan = planAssessmentAi({
+    analysis,
+    challenges: selectionReport.selectedCandidates.map((candidate) => ({
+      challengeId: challengeIdFor(candidate.function),
+      function: candidate.function,
+    })),
+    enabled: options.ai?.enabled ?? false,
+    consent: options.ai?.consent ?? false,
+    configDirectory: options.ai?.configDirectory,
+    environment: options.ai?.environment,
+    settings: options.ai?.settings,
+    generator: options.ai?.generator,
+    maxContextCharacters: options.ai?.maxContextCharacters,
+  });
+
   let generation: AssessmentGenerationResult;
   try {
     generation = generateAssessment(analysis, {
@@ -126,6 +161,7 @@ export function startAssessment(
       pythonPath: options.pythonPath,
       excludePatterns: options.excludePatterns,
       testPreparation: options.testPreparation,
+      assessmentAi: aiPlan,
       beforePublish: ({ sessionDirectory, manifest }) => {
         const startedAt = now().toISOString();
         const session = createRunningSession({

@@ -32,6 +32,27 @@ export interface RelatedTest {
   match: TestMatchKind;
 }
 
+/**
+ * Validated Assessment Generator output for one challenge. It enriches the
+ * deterministic description; it never replaces selection or transformed code.
+ */
+export interface GeneratedChallengeContent {
+  title: string;
+  overview: string;
+  problemDescription: string;
+  requirements: string[];
+  expectedBehaviour: string[];
+  constraints: string[];
+  inputs: string[];
+  outputs: string[];
+  difficulty: "introductory" | "intermediate" | "advanced";
+  concepts: string[];
+  implementationComplexity: "low" | "medium" | "high";
+  suggestedDurationMinutes: number;
+  edgeCases: string[];
+  informationNote: string;
+}
+
 export interface ChallengeDescription {
   title: string;
   filePath: string;
@@ -46,6 +67,7 @@ export interface ChallengeDescription {
   informationNote: string;
   implementationRequirements: string[];
   relatedTests: RelatedTest[];
+  ai: GeneratedChallengeContent | null;
 }
 
 export interface TestingMetadata {
@@ -91,6 +113,8 @@ export interface AssignmentBuildInput {
   sessionDirectory: string;
   selectionConfig: ResolvedSelectionConfig;
   challenges: AssignmentChallengeInput[];
+  /** Optional AI-enriched content keyed by challenge ID. */
+  ai?: Record<string, GeneratedChallengeContent>;
 }
 
 export interface AssignmentBuildResult {

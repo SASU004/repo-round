@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join, relative } from "path";
 import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
 import { extractDoctestCases, generatedMethodName, moduleNameFor, renderDoctestTestFile } from "./doctest.js";
-import { GeneratedTestArtifact, TestRecord } from "./types.js";
+import {
+  DoctestCase,
+  GeneratedTestArtifact,
+  TestRecord,
+  TestSuggestionCase,
+} from "./types.js";
 
 export interface GenerateTestArtifactsInput {
   analysis: RepositoryAnalysis;
@@ -11,6 +16,8 @@ export interface GenerateTestArtifactsInput {
   challenges: Array<{ challengeId: string; function: FunctionInfo }>;
   generateCandidateVisible: boolean;
   generatePrivate: boolean;
+  /** AI-suggested cases that passed planning validation, keyed by challenge. */
+  suggestions?: Record<string, TestSuggestionCase[]>;
 }
 
 export interface GeneratedTestArtifactsResult {
@@ -60,14 +67,33 @@ export function generateTestArtifacts(
   const privateRoot = join(input.sessionDirectory, "private", "assessment-tests");
 
   for (const { challengeId, function: functionInfo } of input.challenges) {
-    const cases = extractDoctestCases(functionInfo.docstring);
-    if (cases.length === 0) {
+    const entries: Array<{ testCase: DoctestCase; suggestion: TestSuggestionCase | null }> =
+      extractDoctestCases(functionInfo.docstring).map((testCase) => ({
+        testCase,
+        suggestion: null,
+      }));
+
+    for (const suggestion of input.suggestions?.[challengeId] ?? []) {
+      entries.push({
+        testCase: {
+          input: suggestion.input,
+          expectedOutput: suggestion.expectedBehaviour,
+          expectedException: null,
+          text: `>>> ${suggestion.input}\n${suggestion.expectedBehaviour}`,
+          docstringLine: 0,
+        },
+        suggestion,
+      });
+    }
+
+    if (entries.length === 0) {
       limitations.push(
-        `${functionInfo.qualifiedName} has no explicit doctest examples, so no additional test was generated.`,
+        `${functionInfo.qualifiedName} has no explicit doctest examples or accepted AI test suggestions, so no additional test was generated.`,
       );
       continue;
     }
 
+    const cases = entries.map((entry) => entry.testCase);
     const moduleName = moduleNameFor(functionInfo.filePath);
     if (!moduleName) {
       limitations.push(
@@ -121,11 +147,13 @@ export function generateTestArtifacts(
     };
     artifacts.push(artifact);
 
-    cases.forEach((testCase, index) => {
+    entries.forEach(({ testCase, suggestion }, index) => {
       records.push({
         testId: `generated:${challengeId}:${index + 1}`,
         challengeId,
-        description: `Doctest example ${index + 1} for ${functionInfo.qualifiedName}`,
+        description: suggestion
+          ? `AI-suggested test: ${suggestion.description}`
+          : `Doctest example ${index + 1} for ${functionInfo.qualifiedName}`,
         testName: generatedMethodName(index),
         qualifiedName: functionInfo.qualifiedName,
         startLine: null,
@@ -134,9 +162,11 @@ export function generateTestArtifacts(
         expectedException: testCase.expectedException,
         source: "generated",
         visibility: testFile ? "candidate-visible" : "private",
-        evidence: [
-          `Docstring example in ${functionInfo.filePath} (docstring line ${testCase.docstringLine}): ${testCase.text.trim()}`,
-        ],
+        evidence: suggestion
+          ? [`AI-suggested test evidence: ${suggestion.evidence.join("; ")}`]
+          : [
+              `Docstring example in ${functionInfo.filePath} (docstring line ${testCase.docstringLine}): ${testCase.text.trim()}`,
+            ],
         testFile,
         privateTestFile,
         validationStatus: "not-run",

@@ -13,6 +13,7 @@ import { AssignmentBuildResult } from "../assignment/types.js";
 import { selectChallenges } from "../selection/index.js";
 import { prepareAssessmentTests } from "../testprep/index.js";
 import { TestPreparationResult } from "../testprep/types.js";
+import { TestSuggestionCase } from "../testprep/types.js";
 import { buildAssessmentManifest, challengeIdFor } from "./manifest.js";
 import { transformPythonSources } from "./pythonTransform.js";
 import { storeReferenceSolutions } from "./reference.js";
@@ -41,6 +42,27 @@ function isInside(root: string, candidate: string): boolean {
 function defaultAssessmentId(generatedAt: string): string {
   const timestamp = generatedAt.replace(/[^0-9]/g, "").slice(0, 14);
   return `assessment-${timestamp || "local"}`;
+}
+
+function groupTestSuggestions(
+  plan: GenerateAssessmentOptions["assessmentAi"],
+): Record<string, TestSuggestionCase[]> | undefined {
+  if (!plan || plan.testSuggestions.length === 0) {
+    return undefined;
+  }
+
+  const grouped: Record<string, TestSuggestionCase[]> = {};
+  for (const suggestion of plan.testSuggestions) {
+    const cases = grouped[suggestion.challengeId] ?? [];
+    cases.push({
+      description: suggestion.description,
+      input: suggestion.input,
+      expectedBehaviour: suggestion.expectedBehaviour,
+      evidence: suggestion.evidence,
+    });
+    grouped[suggestion.challengeId] = cases;
+  }
+  return grouped;
 }
 
 /**
@@ -215,6 +237,7 @@ export function generateAssessment(
             endLine: changes.get(challengeId)!.candidateEndLine,
           },
         })),
+        ai: options.assessmentAi?.generatedChallenges,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -264,6 +287,7 @@ export function generateAssessment(
         })),
         testing: assignment.testing,
         descriptions: assignment.descriptions,
+        suggestions: groupTestSuggestions(options.assessmentAi),
         options: options.testPreparation,
       });
     } catch (error) {
@@ -286,6 +310,7 @@ export function generateAssessment(
         configuration: assignment.configuration,
         descriptions: assignment.descriptions,
         testGeneration: testPreparation.metadata,
+        assessmentAi: options.assessmentAi?.summary,
       },
     );
 

@@ -60,12 +60,13 @@ export function prepareAssessmentTests(
     challenges: input.challenges,
     generateCandidateVisible,
     generatePrivate,
+    suggestions: input.suggestions,
   });
 
   const records: TestRecord[] = [...existing.records, ...generated.records];
   const limitations = [...generated.limitations];
   limitations.push(
-    "Only explicit doctest examples (`>>>`) are converted into generated tests; natural-language requirements and implementations are not interpreted.",
+    "Only explicit doctest examples (`>>>`) and accepted AI-suggested cases with concrete literal expectations are converted into generated tests; natural-language requirements and implementations are not interpreted.",
   );
   limitations.push(
     "Existing tests stay in their original locations and are mapped heuristically by name and source reference; they are not executed during preparation.",

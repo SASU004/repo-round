@@ -162,17 +162,19 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/ai.test.ts` covers configuration paths and atomic writes, profile separation, credential precedence and redaction, registry validation, text/stream/structured generation, schema rejection, connectivity results and CLI behavior. `npm test` passes **100 tests, 98 passed, 0 failed, 2 platform-specific tests skipped on Windows**. Real-provider tests are opt-in/manual; no network calls occur in the automated suite.
 
-## M9B — Assessment Generator AI (Upcoming)
+## M9B — Assessment Generator AI (Complete)
 
-- [ ] Build a separate assessment prompt and context builder using repository analysis, selection metadata, documentation and prepared test information.
-- [ ] Add optional context-aware challenge descriptions and structured challenge metadata.
-- [ ] Add optional assignment-instruction improvements layered on the deterministic README.
-- [ ] Add optional additional test-case suggestions that must pass the existing validation pipeline.
-- [ ] Validate every structured output with Zod before use.
-- [ ] Keep the deterministic source-transformation engine solely responsible for stubs and reference copies.
-- [ ] Fall back to deterministic output when the provider fails or returns invalid data.
+- [x] Build a separate assessment prompt and context builder using repository analysis, selection metadata, documentation and prepared test information.
+- [x] Add optional context-aware challenge descriptions and structured challenge metadata.
+- [x] Add optional assignment-instruction improvements layered on the deterministic README.
+- [x] Add optional additional test-case suggestions that must pass the existing validation pipeline.
+- [x] Validate every structured output with Zod before use.
+- [x] Keep the deterministic source-transformation engine solely responsible for stubs and reference copies.
+- [x] Fall back to deterministic output when the provider fails or returns invalid data.
 
-**Testing:** mocked structured responses; invalid-schema rejection; deterministic fallback; generated test suggestions validated before acceptance; original repository remains unmodified.
+**Implementation:** `src/ai/assessment/{types,context,prompts,consent,generate,planner,workerClient,workerCli,index}.ts`. `repo-round start --ai` enables one Assessment Generator call after deterministic selection and before generation. The bounded request contains only selected-function metadata and a small source excerpt; credential-shaped values are redacted and sensitive files are never read. Cloud transmission requires `--ai`; Ollama and loopback OpenAI-compatible endpoints are treated as local. Output is Zod-validated, filtered by exact challenge ID and merged into the existing README structure as clearly labelled AI overview/guidance blocks; deterministic requirements remain authoritative. Accepted test suggestions (confidence ≥ 0.6, single-expression input, concrete literal expectation, cited evidence) become doctest cases routed through M6; rejected ones are recorded. The CLI remains synchronous via a subprocess worker. Missing config, consent, provider failure, timeout, malformed output and insufficient evidence all fall back to deterministic output while the timer starts normally. The manifest records an `assessmentAi` summary.
+
+**Testing:** `tests/m9b-ai.test.ts` covers profile selection, bounded context, secret exclusion/redaction, schema rejection, README integration, insufficient information, test-suggestion acceptance/rejection, consent, local providers, timeout/fallback, no private-path or reference leakage, original-repository preservation and CLI `--ai` opt-in. `npm test` passes **109 tests, 107 passed, 0 failed, 2 platform-specific tests skipped on Windows**. No network calls occur in the automated suite.
 
 ## M9C — Candidate Assistant AI (Upcoming)
 
@@ -228,7 +230,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M7 Workspace & Session | complete |
 | M8 Execution & Reporting | complete |
 | M9A LLM Provider Infrastructure | complete |
-| M9B Assessment Generator AI | upcoming |
+| M9B Assessment Generator AI | complete |
 | M9C Candidate Assistant AI | upcoming |
 | M9D AI Guardrails, Context Isolation & Testing | upcoming |
 | M10 Final Integration, Reliability & npm Release | upcoming |

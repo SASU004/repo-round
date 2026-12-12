@@ -136,6 +136,15 @@ export interface TestGenerationMetadata {
   limitations: string[];
 }
 
+export interface TestSuggestionCase {
+  description: string;
+  /** Single Python expression evaluated against the target function. */
+  input: string;
+  /** Concrete literal result expected from the expression. */
+  expectedBehaviour: string;
+  evidence: string[];
+}
+
 export interface TestPreparationInput {
   analysis: RepositoryAnalysis;
   candidateWorkspace: string;
@@ -145,6 +154,8 @@ export interface TestPreparationInput {
   challenges: Array<{ challengeId: string; function: FunctionInfo }>;
   testing: TestingMetadata;
   descriptions: Record<string, ChallengeDescription>;
+  /** AI-suggested cases that passed planning validation, keyed by challenge. */
+  suggestions?: Record<string, TestSuggestionCase[]>;
   options?: TestPreparationOptions;
 }
 

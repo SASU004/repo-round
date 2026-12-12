@@ -19,7 +19,12 @@ export {
   validateSession,
   writeSessionAtomic,
 } from "./storage.js";
-export { startAssessment, type StartAssessmentOptions, type StartAssessmentResult } from "./start.js";
+export {
+  startAssessment,
+  type StartAssessmentAiOptions,
+  type StartAssessmentOptions,
+  type StartAssessmentResult,
+} from "./start.js";
 export { getSessionStatus, formatStatus, type SessionStatus } from "./status.js";
 export {
   runSessionTests,

@@ -71,6 +71,7 @@ export function buildAssignment(
     input.candidateWorkspace,
     testing,
     input.challenges,
+    input.ai,
   );
   const orderedDescriptions = input.challenges.map(
     (challenge) => descriptions[challenge.challengeId],

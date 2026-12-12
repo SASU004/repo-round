@@ -9,6 +9,7 @@ import {
 } from "../assignment/types.js";
 import { Candidate } from "../selection/index.js";
 import { TestGenerationMetadata } from "../testprep/types.js";
+import { AssessmentAiSummary } from "../ai/assessment/index.js";
 import {
   AssessmentManifest,
   ManifestChallenge,
@@ -37,6 +38,7 @@ export interface AssignmentManifestInput {
   configuration: AssignmentConfiguration;
   descriptions: Record<string, ChallengeDescription>;
   testGeneration: TestGenerationMetadata;
+  assessmentAi?: AssessmentAiSummary;
 }
 
 export function buildAssessmentManifest(
@@ -100,6 +102,7 @@ export function buildAssessmentManifest(
     testing: assignment.testing,
     configuration: assignment.configuration,
     testGeneration: assignment.testGeneration,
+    ...(assignment.assessmentAi ? { assessmentAi: assignment.assessmentAi } : {}),
     challenges: manifestChallenges,
   };
 }

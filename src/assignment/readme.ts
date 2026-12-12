@@ -77,6 +77,95 @@ function assessmentTitle(title: string): string {
     : `${title} — Coding Assessment`;
 }
 
+/**
+ * Renders untrusted AI text as a single Markdown-safe line. Raw HTML and
+ * Markdown table delimiters are neutralised so generated content cannot alter
+ * the deterministic README structure.
+ */
+function markdownInline(
+  value: string,
+  sanitize: (value: string) => string,
+): string {
+  return sanitize(value)
+    .replace(/\r?\n/g, " ")
+    .replace(/`/g, "'")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\|/g, "\\|")
+    .trim();
+}
+
+function aiOverviewSection(
+  description: ChallengeDescription,
+  sanitize: (value: string) => string,
+): string[] {
+  const ai = description.ai;
+  if (!ai) {
+    return [];
+  }
+
+  const lines: string[] = [
+    "**AI-generated challenge overview**",
+    "",
+    `**Overview:** ${markdownInline(ai.overview, sanitize)}`,
+    "",
+    `**Problem:** ${markdownInline(ai.problemDescription, sanitize)}`,
+    "",
+  ];
+
+  const lists: Array<[string, string[]]> = [
+    ["Expected behaviour", ai.expectedBehaviour],
+    ["Inputs", ai.inputs],
+    ["Outputs", ai.outputs],
+    ["Constraints", ai.constraints],
+    ["Edge cases", ai.edgeCases],
+  ];
+
+  for (const [label, values] of lists) {
+    if (values.length === 0) {
+      continue;
+    }
+    lines.push(`**${label}**`, "");
+    for (const value of values) {
+      lines.push(`- ${markdownInline(value, sanitize)}`);
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    `**Difficulty:** ${ai.difficulty} · **Complexity:** ${ai.implementationComplexity} · **Suggested time:** ${ai.suggestedDurationMinutes} minutes`,
+    "",
+    `_${markdownInline(ai.informationNote, sanitize)}_`,
+    "",
+    "_AI-generated guidance based only on repository evidence. The deterministic requirements below remain authoritative._",
+    "",
+  );
+
+  return lines;
+}
+
+function aiRequirementsSection(
+  description: ChallengeDescription,
+  sanitize: (value: string) => string,
+): string[] {
+  const ai = description.ai;
+  if (!ai || ai.requirements.length === 0) {
+    return [];
+  }
+
+  const lines: string[] = [
+    "**AI-generated guidance**",
+    "",
+    "_Verify these suggestions against the repository. The deterministic requirements above remain authoritative._",
+    "",
+  ];
+  for (const requirement of ai.requirements) {
+    lines.push(`- ${markdownInline(requirement, sanitize)}`);
+  }
+  lines.push("");
+  return lines;
+}
+
 function challengeSection(
   description: ChallengeDescription,
   index: number,
@@ -105,6 +194,8 @@ function challengeSection(
   }
   lines.push(`_${sanitize(description.informationNote)}_`, "");
 
+  lines.push(...aiOverviewSection(description, sanitize));
+
   if (description.classContext) {
     lines.push("**Class context**", "");
     lines.push(blockquote(sanitize(description.classContext)), "");
@@ -115,6 +206,8 @@ function challengeSection(
     lines.push(`- ${sanitize(requirement)}`);
   }
   lines.push("");
+
+  lines.push(...aiRequirementsSection(description, sanitize));
 
   lines.push("**Related existing tests**", "");
   if (description.relatedTests.length === 0) {

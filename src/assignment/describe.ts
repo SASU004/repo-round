@@ -3,6 +3,7 @@ import { join } from "path";
 import { FunctionInfo, RepositoryAnalysis } from "../analysis/index.js";
 import {
   ChallengeDescription,
+  GeneratedChallengeContent,
   RelatedTest,
   TestingMetadata,
 } from "./types.js";
@@ -141,6 +142,7 @@ export function buildChallengeDescriptions(
   workspace: string,
   testing: TestingMetadata,
   challenges: Array<{ challengeId: string; candidate: { function: FunctionInfo } }>,
+  ai?: Record<string, GeneratedChallengeContent>,
 ): Record<string, ChallengeDescription> {
   const descriptions: Record<string, ChallengeDescription> = {};
   const sourceCache = new Map<string, string>();
@@ -184,7 +186,7 @@ export function buildChallengeDescriptions(
     requirements.push("Do not modify existing tests or unrelated project files.");
 
     descriptions[challengeId] = {
-      title: functionInfo.qualifiedName,
+      title: ai?.[challengeId]?.title.trim() || functionInfo.qualifiedName,
       filePath: functionInfo.filePath,
       qualifiedName: functionInfo.qualifiedName,
       functionName: functionInfo.name,
@@ -202,6 +204,7 @@ export function buildChallengeDescriptions(
         functionInfo.name,
         sourceCache,
       ),
+      ai: ai?.[challengeId] ?? null,
     };
   }
 

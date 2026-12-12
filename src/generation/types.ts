@@ -1,5 +1,9 @@
 import { PythonParameter } from "../analysis/index.js";
 import {
+  AssessmentAiPlan,
+  AssessmentAiSummary,
+} from "../ai/assessment/index.js";
+import {
   AssignmentConfiguration,
   AssignmentInfo,
   ChallengeDescription,
@@ -64,6 +68,12 @@ export interface GenerateAssessmentOptions {
    */
   testPreparation?: TestPreparationOptions;
   /**
+   * Validated AI enrichment. Deterministic selection and transformation remain
+   * authoritative; AI content is only merged into descriptions and test
+   * suggestions.
+   */
+  assessmentAi?: AssessmentAiPlan;
+  /**
    * Runs inside the staging session after every artifact is written but before
    * atomic publication. Use it to persist session state alongside the
    * assessment. A thrown error aborts publication.
@@ -116,6 +126,8 @@ export interface AssessmentManifest {
   testing: TestingMetadata;
   configuration: AssignmentConfiguration;
   testGeneration: TestGenerationMetadata;
+  /** Present when AI enrichment ran; records provider, status and fallbacks. */
+  assessmentAi?: AssessmentAiSummary;
   challenges: ManifestChallenge[];
 }
 

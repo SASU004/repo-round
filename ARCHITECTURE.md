@@ -386,20 +386,37 @@ determine usability.
 
 ### Assessment Generator AI
 
-The Assessment Generator AI helps prepare an assessment. It may:
+The Assessment Generator AI prepares an assessment during `repo-round start --ai`; without
+`--ai` the pipeline is fully deterministic and no source leaves the machine.
 
-- understand repository context beyond static analysis;
-- propose and describe suitable challenge targets;
-- generate assignment instructions from analysed facts;
-- produce structured challenge metadata;
-- suggest additional test cases and assessment-quality improvements.
+Implemented flow (`src/ai/assessment/`):
 
-Its context builder may read the source analysis, selection report, candidate-facing
-documentation and prepared tests. It must never directly modify the original repository.
-The deterministic transformation engine remains solely responsible for creating candidate
-stubs and private references. All structured output is schema-validated, and suggested tests
-must pass the existing validation pipeline before they are used or counted. When no provider
-is configured or a provider fails, deterministic output remains the fallback.
+1. After analysis and deterministic selection, `context.ts` builds a bounded
+   (`MAX_ASSESSMENT_CONTEXT_CHARACTERS = 24_000`) request containing only selected-function
+   metadata: signature, docstring, decorators, parameters, imports, calls, dependencies,
+   related test descriptions and a small surrounding-code excerpt.
+2. `consent.ts` decides whether source transmission is allowed. Cloud providers require the
+   explicit `--ai` consent flag. Ollama and loopback `openai-compatible` endpoints are treated
+   as local inference and need no cloud consent.
+3. `planner.ts` reads the `assessment` profile, invokes the generator once and Zod-validates
+   the response. Unknown challenge IDs, duplicate entries, oversized responses, malformed
+   fields, low-confidence test suggestions, non-literal expectations and exception
+   expectations are rejected and recorded. `informationSufficient: false` keeps the
+   deterministic description.
+4. The CLI stays synchronous: `workerClient.ts` runs `workerCli.ts` in a subprocess that uses
+   the existing `createAiRuntime` and `generateStructured`, mirroring `config test`.
+5. Validated enrichment is merged into the existing README without changing its headings or
+   order. AI overview/expected-behaviour/inputs/outputs/constraints/edge-case blocks and an
+   explicitly labelled `AI-generated guidance` list are added; deterministic requirements
+   remain authoritative. `readme.ts` sanitises AI text as untrusted Markdown.
+6. Accepted test suggestions become doctest-style cases in `testprep/generate.ts` and pass
+   through the existing M6 generation and optional reference-validation pipeline. Private
+   test contents are never shown in the candidate workspace.
+
+AI never writes files directly, never changes source transformation, and never bypasses M6
+validation. Every provider failure (missing config, credentials, rate limit, network error,
+timeout, invalid output, insufficient context) degrades to deterministic output while the
+session still starts. The manifest records `assessmentAi` status, provider, model and counts.
 
 ### Candidate Assistant AI
 
@@ -438,8 +455,9 @@ only inside the deterministic preparation flow.
 
 ### Security and Privacy
 
-- Cloud providers receive the code context sent to them. Users must be informed before cloud
-  inference and must explicitly configure a cloud provider.
+- Cloud providers receive the code context sent to them. `repo-round start` transmits nothing
+  unless `--ai` is supplied; `--ai` is the explicit consent to send repository-derived context
+  to the configured cloud provider.
 - Ollama and LM Studio allow local inference without sending code to a third-party LLM API.
 - Credentials stay in OS credential storage or environment variables, never in candidate
   workspaces, manifests, reports or logs.

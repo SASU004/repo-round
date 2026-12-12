@@ -28,6 +28,7 @@ import {
   reportLocationExitCode,
   submitAndEvaluate,
 } from "../evaluation/index.js";
+import type { AssessmentAiGenerator } from "../ai/assessment/index.js";
 
 export interface Command {
   name: string;
@@ -83,6 +84,8 @@ export interface CliRuntime {
   prompt?: Prompt;
   /** Injected connectivity check for `config test` in tests. */
   configTest?: (profile: "assessment" | "assistant") => ConnectionTestResult;
+  /** Injected Assessment Generator for tests; defaults to the worker bridge. */
+  assessmentAi?: AssessmentAiGenerator;
 }
 
 type Write = (text: string) => void;
@@ -125,6 +128,8 @@ ${commands}
 
 Options:
   --duration <minutes>  Assessment length for start (default: 60).
+  --ai                  Enable AI enrichment for start (consents to sending
+                        repository-derived context to the configured provider).
   --timeout <seconds>   Test/evaluation timeout for test and submit (default: 300).
   -h, --help            Show help.
   -v, --version         Show version.
@@ -136,7 +141,7 @@ Run "repo-round <command> --help" for command-specific usage.
 function commandHelp(command: Command): string {
   const options =
     command.name === "start"
-      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n"
+      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
       : command.name === "test" || command.name === "submit"
         ? "\nOptions:\n  --timeout <seconds>  Test/evaluation timeout (default: 300).\n"
         : command.name === "config"
@@ -177,12 +182,21 @@ function optionValue(
   return { value, nextIndex: index + 2 };
 }
 
-function parseDuration(args: string[]): number | undefined {
+function parseDuration(args: string[]): {
+  duration: number | undefined;
+  ai: boolean;
+} {
   let duration: number | undefined;
+  let ai = false;
   for (let index = 0; index < args.length; ) {
     const argument = args[index];
     if (argument === "--help" || argument === "-h") {
       throw new CliUsageError("help");
+    }
+    if (argument === "--ai") {
+      ai = true;
+      index += 1;
+      continue;
     }
     if (argument === "--duration" || argument.startsWith("--duration=")) {
       const parsed = optionValue(args, index, "--duration");
@@ -192,7 +206,7 @@ function parseDuration(args: string[]): number | undefined {
     }
     throw new CliUsageError(`Unknown option for start: ${argument}`);
   }
-  return duration;
+  return { duration, ai };
 }
 
 function parseTimeout(
@@ -314,9 +328,9 @@ export function runCli(
   const args = argv.slice(1);
   try {
     if (command.name === "start") {
-      let duration: number | undefined;
+      let parsedDuration: { duration: number | undefined; ai: boolean };
       try {
-        duration = parseDuration(args);
+        parsedDuration = parseDuration(args);
       } catch (error) {
         if (error instanceof CliUsageError && error.message === "help") {
           write(commandHelp(command));
@@ -326,8 +340,15 @@ export function runCli(
       }
       const result = startAssessment({
         cwd,
-        durationMinutes: duration,
+        durationMinutes: parsedDuration.duration,
         now,
+        ai: {
+          enabled: parsedDuration.ai,
+          consent: parsedDuration.ai,
+          configDirectory: runtime.configDirectory,
+          environment: runtime.environment,
+          generator: runtime.assessmentAi,
+        },
       });
       write(formatStart(result));
       return 0;

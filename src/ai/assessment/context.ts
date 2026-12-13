@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, statSync } from "fs";
-import { basename, isAbsolute, join, relative, resolve } from "path";
+import { basename, resolve } from "path";
 import {
   FunctionInfo,
   RepositoryAnalysis,
   isTestFile,
 } from "../../analysis/index.js";
+import { readFileWithin } from "../../security/paths.js";
 import {
   AssessmentAiChallengeContext,
   AssessmentAiParameter,
@@ -54,26 +54,20 @@ export function containsSensitiveData(value: string): boolean {
   return redactSensitiveText(value) !== value;
 }
 
-function isInside(root: string, candidate: string): boolean {
-  const path = relative(root, candidate);
-  return path !== "" && !path.startsWith("..") && !isAbsolute(path);
-}
-
+/**
+ * Reads a source file through the shared filesystem guard. The generator may
+ * read the original repository, but only regular files inside it: traversal,
+ * absolute paths, symbolic links and credential-shaped files are refused.
+ * A refused file is skipped rather than failing the whole preparation.
+ */
 function safeReadSource(
   analysis: RepositoryAnalysis,
   filePath: string,
 ): string | null {
-  const root = resolve(analysis.root);
-  const absolute = resolve(join(root, ...filePath.split("/")));
-  if (!isInside(root, absolute) || !existsSync(absolute)) {
-    return null;
-  }
-
   try {
-    if (!statSync(absolute).isFile()) {
-      return null;
-    }
-    return readFileSync(absolute, "utf8");
+    return readFileWithin(resolve(analysis.root), filePath, {
+      maxCharacters: Number.MAX_SAFE_INTEGER,
+    }).text;
   } catch {
     return null;
   }

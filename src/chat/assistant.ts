@@ -1,7 +1,10 @@
 import { existsSync } from "fs";
 import { resolve } from "path";
 import { createAiRuntime, type AiRuntime, type CredentialStore, type ResolvedProfile } from "../ai/index.js";
-import { decideAiConsent } from "../ai/assessment/index.js";
+import {
+  decideAiConsent,
+  redactSensitiveText,
+} from "../ai/assessment/index.js";
 import {
   DEFAULT_CHAT_LIMITS,
   ChatConversation,
@@ -11,6 +14,7 @@ import {
   ChatTurnEvent,
 } from "./types.js";
 import { buildChatContext, readManifest } from "./context.js";
+import { createResponseGuardStream } from "./guard.js";
 import {
   ASSISTANT_SYSTEM_PROMPT,
   buildAssistantPrompt,
@@ -188,7 +192,7 @@ function wrapFailure(error: unknown): ChatError {
   }
   const message =
     error instanceof Error && error.message
-      ? error.message
+      ? redactSensitiveText(error.message)
       : "The Candidate Assistant request failed.";
   return new ChatError("chat-provider-error", message);
 }
@@ -230,6 +234,7 @@ export async function* askAssistant(
 
   const hintLevel = detectHintLevel(trimmed, session.conversation.messages);
   let context;
+  let guard = createResponseGuardStream();
   try {
     const manifest = readManifest(session.sessionDirectory);
     const retrieval = buildChatContext({
@@ -241,12 +246,20 @@ export async function* askAssistant(
       limits: session.limits,
     });
     context = { ...retrieval.context, hintLevel };
+    guard = createResponseGuardStream({
+      challengeFunctionNames: (manifest?.challenges ?? [])
+        .map((challenge) => challenge.functionName || challenge.qualifiedName)
+        .filter((name): name is string => Boolean(name)),
+      contextLines: context.sections
+        .filter((section) => section.kind === "file")
+        .flatMap((section) => section.text.split(/\r?\n/)),
+    });
   } catch (error) {
     yield {
       kind: "failed",
       error: new ChatError(
         "chat-context-failed",
-        `Candidate context could not be prepared: ${(error as Error).message}`,
+        `Candidate context could not be prepared: ${redactSensitiveText((error as Error).message)}`,
       ),
     };
     return;
@@ -271,7 +284,11 @@ export async function* askAssistant(
         controller.abort();
         break;
       }
-      answer += chunk;
+      const safe = guard.push(chunk);
+      if (!safe) {
+        continue;
+      }
+      answer += safe;
       if (answer.length > session.limits.maxResponseCharacters) {
         controller.abort();
         yield {
@@ -283,7 +300,7 @@ export async function* askAssistant(
         };
         return;
       }
-      yield { kind: "chunk", text: chunk };
+      yield { kind: "chunk", text: safe };
     }
   } catch (error) {
     if (!expired) {
@@ -296,6 +313,22 @@ export async function* askAssistant(
   if (expired || after.state !== "running") {
     yield { kind: "complete", conversation: session.conversation, expired: true };
     return;
+  }
+
+  const tail = guard.flush();
+  if (tail) {
+    answer += tail;
+    if (answer.length > session.limits.maxResponseCharacters) {
+      yield {
+        kind: "failed",
+        error: new ChatError(
+          "chat-provider-error",
+          "The assistant response exceeded the configured size limit. Try a narrower question.",
+        ),
+      };
+      return;
+    }
+    yield { kind: "chunk", text: tail };
   }
 
   if (!answer.trim()) {

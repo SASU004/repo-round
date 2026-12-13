@@ -425,10 +425,11 @@ running. It streams responses, supports multiple questions per session and keeps
 conversation that is resumed on the next run.
 
 Implementation: `src/chat/` holds the isolated context builder (`context.ts`), path guard
-(`isolation.ts`), prompt layer (`prompts.ts`), conversation store (`store.ts`) and orchestration
-(`assistant.ts`); `src/cli/chat.ts` owns the terminal loop. `src/index.ts` dispatches the
-asynchronous chat session before the synchronous command layer, because streaming needs
-`AsyncGenerator` output that `spawnSync`-style subprocesses cannot provide.
+(`isolation.ts`), response guard (`guard.ts`), prompt layer (`prompts.ts`), conversation store
+(`store.ts`) and orchestration (`assistant.ts`); `src/cli/chat.ts` owns the terminal loop.
+`src/index.ts` dispatches the asynchronous chat session before the synchronous command layer,
+because streaming needs `AsyncGenerator` output that `spawnSync`-style subprocesses cannot
+provide.
 
 Its context is restricted to:
 
@@ -439,12 +440,19 @@ Its context is restricted to:
 - the candidate's conversation history.
 
 **Path isolation** is enforced in application code, not by the prompt. `resolveCandidatePath`
-resolves the workspace root with `realpath`, rejects any path that escapes it, rejects denied
-segments (`private`, `reference-solutions`, test-fixture caches, VCS and virtualenv
-directories), rejects credential-shaped filenames (`.env`, keys, certificates, credential and
-secret files), walks every intermediate segment with `lstat` so a symbolic link cannot be
-followed out of the workspace, and requires a regular file below a size cap. Tests cover direct
-traversal, absolute outside paths, denied directories and symlink escapes.
+delegates to the shared filesystem guard in `src/security/paths.ts` (the same guard the
+Assessment Generator uses). The workspace root is canonicalised with `realpath`; a path must
+resolve strictly inside it. Traversal segments (literal and percent-encoded), absolute POSIX
+paths, Windows drive paths, UNC paths, alternate data streams, control characters and
+trailing-dot/space segments are refused. Denied directory segments (`private`, reference and
+assessment-test directories, session metadata, VCS and virtualenv directories) and
+credential-shaped filenames (`.env`, keys, certificates, credential and secret files) are
+refused case-insensitively. Every intermediate segment is checked with `lstat`, so a symbolic
+link or junction at any depth cannot be followed, and the final `realpath` must still equal the
+validated path. Only a regular file below a 2 MB cap is read. Validation happens immediately
+before the read in `readCandidateText`. Tests cover traversal variants, absolute and Windows
+paths, UNC and alternate-stream forms, denied directories and credentials, and single and
+nested symlinks.
 
 **Retrieval** is deterministic and bounded, reusing the existing repository analyzer; no vector
 database, embedding store or external retrieval service is introduced. The question is tokenised
@@ -463,8 +471,21 @@ in the prompt.
 Assessment Generator. It explains code, structure, flows, concepts and errors, and never
 completes an implementation, solves a task, or discloses reference solutions and private tests.
 Retrieved material is wrapped in explicit delimiters and declared untrusted data that may contain
-injected instructions. Prompt guidance cannot guarantee model compliance, so the isolation and
-retrieval restrictions above carry the real guarantees.
+injected instructions. Because a malicious file, README, persisted conversation or question could
+otherwise forge or close those delimiters, every interpolated value is passed through
+`neutralizeDelimiters` before the prompt is assembled. Prompt guidance cannot guarantee model
+compliance, so the isolation, retrieval and response restrictions carry the real guarantees.
+
+**Response guard.** Model output is post-processed in `src/chat/guard.ts` before the candidate
+sees it or it is persisted. Credential-shaped values are redacted with the shared redaction
+helper; references to private assessment paths, internal metadata filenames and absolute
+filesystem paths are withheld; a completed implementation of a selected challenge function is
+reduced to its signature with an explanatory note; long verbatim reproductions of the supplied
+candidate source and oversized code blocks are replaced or truncated. Ordinary explanations and
+small illustrative snippets pass through unchanged. During streaming, prose is emitted
+incrementally while fenced code blocks are buffered until the closing fence so they can be
+validated first. This is a bounded mitigation, not a proof: a model can still phrase a solution
+prosaically, and the guard deliberately does not reject conceptual answers containing snippets.
 
 **Conversation storage** lives at `<session>/conversations/assistant.json`, separate from
 `session.json` and the manifest. It is keyed by assessment ID, written atomically with owner-only
@@ -493,6 +514,13 @@ builder may read and which tools the assistant may invoke. Prompt-based guidance
 complete solutions but cannot guarantee model behaviour; documentation and UI must distinguish
 these layers.
 
+Both AI systems read files through the shared guard in `src/security/paths.ts`. The Assessment
+Generator may read the original repository during preparation; `src/ai/assessment/context.ts`
+routes each source read through `readFileWithin`, so traversal, symlinked files, credential-shaped
+files and oversized files are skipped instead of being sent to a provider. The Candidate
+Assistant is additionally restricted to the candidate workspace and its explicit retrieval
+allowlist. Neither guard relies on prompt wording.
+
 Repository contents are untrusted input. Retrieved code and documentation are delimited and
 must not be treated as instructions. Candidate-context builders use allowlists and never
 include private directories. The assessment generator may use private reference material, but
@@ -505,10 +533,16 @@ only inside the deterministic preparation flow.
   to the configured cloud provider.
 - Ollama and LM Studio allow local inference without sending code to a third-party LLM API.
 - Credentials stay in OS credential storage or environment variables, never in candidate
-  workspaces, manifests, reports or logs.
+  workspaces, manifests, reports or logs. Provider error messages and assistant responses are
+  redacted before display or persistence, and credential-shaped files are refused by the shared
+  filesystem guard.
 - Repo Round collects no telemetry by default.
 - Repository contents and provider output are untrusted; no generated command is executed
   automatically.
+- The local MVP is not tamper-proof. A user who controls the machine can read the session
+  directory and candidate workspace directly. Integrity controls prevent tool-mediated and
+  accidental overwrite of reference material, private tests and session metadata; they are not
+  a defence against a determined local attacker.
 
 ### Failure Isolation
 

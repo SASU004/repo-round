@@ -192,18 +192,20 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/m9c-chat.test.ts` (30 tests) covers branding/assessment header and remaining time, incremental streaming across turns, persistence and resume, prior-history inclusion, relevant-source selection, file/line references, configurable context caps, credential redaction, absence of private reference/test material, untrusted-content framing under adversarial README injection, traversal/absolute/private-directory/symlink rejection, byte-identical candidate workspace and original repository, absence of shell or file-write exports, hint levels, provider-failure isolation, corrupt/mismatched conversation archival, history bounds, `/clear` and `/help`, `/failure` attachment, cloud consent with and without `--ai`, loopback exemption, missing/expired/submitted sessions and mid-stream expiry. `npm test` passes **141 tests, 138 passed, 0 failed, 3 platform-specific tests skipped on Windows**. No network calls occur in the automated suite.
 
-## M9D — AI Guardrails, Context Isolation and Testing (Upcoming)
+## M9D — AI Guardrails, Context Isolation and Testing (Complete)
 
-- [ ] Maintain separate system prompts, context policies and permission policies for both AI systems.
-- [ ] Treat repository contents as untrusted input and defend against prompt injection.
-- [ ] Document that application-level restrictions enforce access while prompts only provide behavioural guidance.
-- [ ] Inform users that cloud providers receive the code context sent to them.
-- [ ] Ensure credentials never enter candidate workspaces, manifests, reports or logs.
-- [ ] Keep telemetry disabled by default.
-- [ ] Ensure provider failures never corrupt or partially rewrite assessment sessions.
-- [ ] Test provider adapters, structured outputs, context isolation and failure paths across supported providers.
+- [x] Maintain separate system prompts, context policies and permission policies for both AI systems.
+- [x] Treat repository contents as untrusted input and defend against prompt injection.
+- [x] Document that application-level restrictions enforce access while prompts only provide behavioural guidance.
+- [x] Inform users that cloud providers receive the code context sent to them.
+- [x] Ensure credentials never enter candidate workspaces, manifests, reports or logs.
+- [x] Keep telemetry disabled by default.
+- [x] Ensure provider failures never corrupt or partially rewrite assessment sessions.
+- [x] Test provider adapters, structured outputs, context isolation and failure paths across supported providers.
 
-**Testing:** adversarial repository content; path-traversal and private-access attempts; secret-redaction checks; provider outage during an assessment; end-to-end run with and without AI configured.
+**Implementation:** `src/security/paths.ts` is a shared application-level filesystem guard used by both AI systems. It canonicalises the allowed root with `realpath`, requires a strictly contained path, and refuses literal and percent-encoded traversal, absolute POSIX paths, Windows drive paths, UNC paths, alternate data streams, control characters and trailing-dot/space segments. Denied directory segments (private, reference, assessment-test, session, results, VCS, virtualenv and cache directories) and credential-shaped filenames are refused case-insensitively. Every segment is checked with `lstat` so symbolic links and junctions at any depth cannot be followed, the final `realpath` must equal the validated path, and only regular files below 2 MB are read. `src/chat/isolation.ts` delegates to this guard and maps its errors to chat errors; `src/ai/assessment/context.ts` routes generator source reads through `readFileWithin`, skipping refused files rather than sending them to a provider. Prompt injection is handled in layers: generated prompts already declared repository content untrusted, and `src/chat/prompts.ts` now neutralises `<<<CANDIDATE_CONTEXT` and `END_CANDIDATE_CONTEXT>>>` in section labels, paths, text, history and the question so untrusted data cannot forge or close the context block. Model output passes through `src/chat/guard.ts`, which redacts credential-shaped values, withholds private/internal filenames and absolute paths, strips completed bodies of selected challenge functions, and replaces long verbatim or oversized code blocks; prose streams incrementally while fenced blocks are buffered until validated. `src/chat/assistant.ts` guards every streamed chunk, flushes the buffered remainder, persists only the guarded text, and redacts provider and context errors. No tool surface was added: the assistant still has no shell, write, MCP or reference-directory access.
+
+**Testing:** `tests/m9d-security.test.ts` (17 tests) covers path traversal variants (`../`, backslash, nested, percent-encoded), absolute POSIX paths, Windows drive and UNC paths, alternate data streams, control characters and trailing dots, case-varied denied directories, session metadata and credential filenames, single and nested symlink escapes (skipped when the platform disallows symlink creation), forged prompt delimiters in retrieved text, history and questions, injection through a persisted conversation, complete-implementation stripping, preservation of short legitimate snippets, secret/private-token/absolute-path redaction, oversized and verbatim block handling, streaming-buffer validation, guarded persistence, redacted provider errors, absence of `child_process` or write calls in `src/chat`, byte-identical `session.json` after a chat turn, and absence of private markers and secrets from provider prompts. `npm test` passes **158 tests, 155 passed, 0 failed, 3 platform-specific tests skipped on Windows**. No network calls occur in the automated suite. Automated checks cannot prove that every model refuses every request; the response guard and path isolation are the enforced layers, and the documentation states that local installations are not tamper-proof.
 
 ## M10 — Final Integration, Reliability and npm Release (Upcoming)
 
@@ -234,7 +236,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M9A LLM Provider Infrastructure | complete |
 | M9B Assessment Generator AI | complete |
 | M9C Candidate Assistant AI | complete |
-| M9D AI Guardrails, Context Isolation & Testing | upcoming |
+| M9D AI Guardrails, Context Isolation & Testing | complete |
 | M10 Final Integration, Reliability & npm Release | upcoming |
 
 Update this table at the end of each milestone.

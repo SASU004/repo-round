@@ -402,7 +402,7 @@ application functionality yet. After creating the files, summarize
 their contents and list any unresolved design decisions.
 ```
 
-The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`) exists and is maintained in the repository. Milestones M1–M8 are implemented. M9A–M9D (LLM provider infrastructure, Assessment Generator AI, Candidate Assistant AI, and guardrails/context isolation/testing) and M10 (final integration, reliability and npm release) are upcoming. Do not re-create or reset the documents.
+The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`) exists and is maintained in the repository. Milestones M1–M9D are implemented. M10 (final integration, reliability and npm release) is upcoming. Do not re-create or reset the documents.
 
 ## 12. Current status
 
@@ -422,14 +422,14 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - Development via OpenCode + DeepSeek V4.1 Flash Free.
 - Keep OpenCode default compaction unchanged; DCP is the only context plugin currently being considered/installed.
 - Milestones M1–M8 are implemented: repository analysis, challenge selection, incomplete-code generation, assignment generation, test preparation/validation, sessions/timer, test execution, deterministic evaluation and JSON/Markdown reports.
-- AI architecture is documented around Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs and an OS credential abstraction. No provider integration or chat command is implemented yet.
-- Planned AI work is split into M9A provider infrastructure, M9B Assessment Generator AI, M9C Candidate Assistant AI and M9D guardrails/context isolation/testing; all are upcoming.
+- AI integration is implemented with Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs, an OS credential abstraction, the Assessment Generator AI and the read-only Candidate Assistant AI (`repo-round chat`).
+- M9D added shared filesystem guardrails, prompt-injection boundaries, response guardrails, conversation isolation and adversarial security tests.
 - Planned final work is M10: Node.js/ESM compatibility, cross-platform verification, provider integration testing, npm package validation, GitHub release preparation and full end-to-end hardening.
 
 ### Not yet done / not confirmed
-- M9A–M9D and M10 have not been implemented; only their architecture and roadmap are documented.
-- The current project is CommonJS with `engines.node >= 20`; Node.js 22+/ESM migration required by Vercel AI SDK 7.1 is planned, not completed.
-- No AI provider adapter, credential store, provider registry, `repo-round config` command or `repo-round chat` command exists yet.
+- M10 has not been implemented; only its roadmap is documented.
+- The project is ESM with `engines.node >= 22`.
+- AI provider adapters, credential storage, the provider registry, `repo-round config` and `repo-round chat` exist.
 - No GitHub repository has been confirmed as created.
 - No npm package has been published.
 - The npm package name `repo-round` has not been checked for availability/reserved status.

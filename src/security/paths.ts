@@ -144,13 +144,23 @@ function validateRequestedPath(requested: string): void {
   if (CONTROL_CHARACTERS.test(requested)) {
     fail("path-malformed", "Refused to read a path containing control characters.");
   }
-  if (/^[\\/]{2}/.test(requested)) {
-    fail("path-outside-root", "Refused to read a UNC or network path.");
-  }
 
   const decoded = decodeForValidation(requested);
   const candidates = decoded === requested ? [requested] : [requested, decoded];
   for (const value of candidates) {
+    if (/^[\\/]{2}/.test(value)) {
+      fail("path-outside-root", "Refused to read a UNC or network path.");
+    }
+    // Refuse absolute and drive-qualified forms on every platform. Windows
+    // drive paths are not "absolute" to `isAbsolute` on POSIX, so they must be
+    // rejected explicitly; otherwise `C:\Windows\win.ini` is treated as a
+    // relative name inside the root on Linux and macOS.
+    if (/^[A-Za-z]:/.test(value) || isAbsolute(value)) {
+      fail(
+        "path-outside-root",
+        "Refused to read an absolute or drive-qualified path.",
+      );
+    }
     for (const segment of value.split(/[\\/]+/)) {
       if (segment === "..") {
         fail("path-outside-root", "Refused to read a parent-directory path.");

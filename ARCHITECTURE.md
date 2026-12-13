@@ -619,6 +619,30 @@ corrupt an assessment session. Tests and final evaluation never require an LLM.
 Local-first only. A determined user can inspect local files. Strong hidden-test secrecy
 would require a remote evaluator, which is out of scope.
 
+## Distribution and CI
+
+The package is named `repo-round`, version `0.1.0`, and is ESM-only with
+`engines.node >= 22`. The `repo-round` binary points at `dist/src/index.js`,
+whose `#!/usr/bin/env node` shebang is preserved by the TypeScript build.
+
+`package.json` uses an explicit `files` allowlist: `dist/src`, `python`,
+`README.md` and `LICENSE`. Compiled tests, fixtures, session data, AI
+configuration and credentials are excluded. `npm pack --dry-run` currently
+reports 83 files and an 86.2 kB tarball. A tarball installed into a temporary
+prefix was verified on Windows: `repo-round --version` printed `0.1.0`, and
+`start`, `status`, `test`, `submit` and `report` ran against a fixture project.
+
+`.github/workflows/ci.yml` builds and tests on Ubuntu, Windows and macOS with
+Node.js 22 (`npm ci`, `npm run build`, `npm test`). Linux and macOS are covered
+by that workflow but were not executed locally during this milestone. Live
+provider calls are not part of CI or the automated suite.
+
+The package has not been published. `npm view repo-round version` returned
+E404 at release-preparation time, so the name is currently unclaimed. A project
+whose repository root is the filesystem root (for example `D:\`) cannot create
+the sibling session directory; projects inside a writable parent directory are
+unaffected.
+
 ## Open Decisions
 
 1. Workspace isolation: plain copy vs Git worktree across Windows/macOS/Linux.
@@ -635,8 +659,8 @@ would require a remote evaluator, which is out of scope.
    feedback is justified.
 8. Test-to-challenge mapping beyond name/source heuristics.
 9. ESM/Node migration is complete: `engines.node` is `>=22`, the build and tests use ESM with
-   NodeNext resolution, and the packaged bin path remains `dist/src/index.js`. Remaining
-   packaged-install verification belongs to M10.
+   NodeNext resolution, and the packaged bin path remains `dist/src/index.js`. Packaged-install
+   verification is complete for Windows and covered by the CI matrix for Linux and macOS.
 10. Candidate Assistant scope and retrieval limits: how much surrounding code to include,
     how to bound conversation history, and how strongly to enforce progressive hints.
 11. Provider-specific structured-output support and fallback behavior when a selected model

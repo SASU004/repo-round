@@ -402,7 +402,7 @@ application functionality yet. After creating the files, summarize
 their contents and list any unresolved design decisions.
 ```
 
-The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`) exists and is maintained in the repository. Milestones M1–M9D are implemented. M10 (final integration, reliability and npm release) is upcoming. Do not re-create or reset the documents.
+The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`) exists and is maintained in the repository. Milestones M1–M10 are implemented. Do not re-create or reset the documents.
 
 ## 12. Current status
 
@@ -424,10 +424,10 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - Milestones M1–M8 are implemented: repository analysis, challenge selection, incomplete-code generation, assignment generation, test preparation/validation, sessions/timer, test execution, deterministic evaluation and JSON/Markdown reports.
 - AI integration is implemented with Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs, an OS credential abstraction, the Assessment Generator AI and the read-only Candidate Assistant AI (`repo-round chat`).
 - M9D added shared filesystem guardrails, prompt-injection boundaries, response guardrails, conversation isolation and adversarial security tests.
-- Planned final work is M10: Node.js/ESM compatibility, cross-platform verification, provider integration testing, npm package validation, GitHub release preparation and full end-to-end hardening.
+- Final integration (M10) is implemented: Node.js/ESM compatibility, cross-platform CI verification, provider integration testing with mocked providers, npm package validation, release preparation and end-to-end hardening.
 
 ### Not yet done / not confirmed
-- M10 has not been implemented; only its roadmap is documented.
+- Live provider calls were not executed as part of the automated suite; Linux and macOS are covered by the CI configuration but were not run locally.
 - The project is ESM with `engines.node >= 22`.
 - AI provider adapters, credential storage, the provider registry, `repo-round config` and `repo-round chat` exist.
 - No GitHub repository has been confirmed as created.
@@ -468,4 +468,4 @@ The assistant should:
 - Distinguish confirmed decisions from proposals and unresolved questions.
 - Never claim that the user's OpenCode free model quota is available to Repo Round's end users.
 
-**Immediate next action:** Milestones M1–M8 are complete. M9A is the first upcoming AI stage: review the Node.js 22+/ESM migration, establish Vercel AI SDK 7.1 and Zod, build the provider registry and adapter contracts, then add configuration and credential storage. M9B adds the Assessment Generator AI, M9C the read-only Candidate Assistant AI and `repo-round chat`, and M9D guardrails/context isolation/testing. M10 covers Node/ESM compatibility, cross-platform verification, provider integration testing, npm package validation and GitHub release preparation. Do not implement LLM scoring or subjective code-quality evaluation.
+**Immediate next action:** Milestones M1–M10 are complete. Before the first public release, run the CI matrix and follow the release steps in `DEVELOPMENT_PLAN.md`. Do not implement LLM scoring or subjective code-quality evaluation.

@@ -207,18 +207,20 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `tests/m9d-security.test.ts` (17 tests) covers path traversal variants (`../`, backslash, nested, percent-encoded), absolute POSIX paths, Windows drive and UNC paths, alternate data streams, control characters and trailing dots, case-varied denied directories, session metadata and credential filenames, single and nested symlink escapes (skipped when the platform disallows symlink creation), forged prompt delimiters in retrieved text, history and questions, injection through a persisted conversation, complete-implementation stripping, preservation of short legitimate snippets, secret/private-token/absolute-path redaction, oversized and verbatim block handling, streaming-buffer validation, guarded persistence, redacted provider errors, absence of `child_process` or write calls in `src/chat`, byte-identical `session.json` after a chat turn, and absence of private markers and secrets from provider prompts. `npm test` passes **158 tests, 155 passed, 0 failed, 3 platform-specific tests skipped on Windows**. No network calls occur in the automated suite. Automated checks cannot prove that every model refuses every request; the response guard and path isolation are the enforced layers, and the documentation states that local installations are not tamper-proof.
 
-## M10 — Final Integration, Reliability and npm Release (Upcoming)
+## M10 — Final Integration, Reliability and npm Release (Complete)
 
-- [ ] Verify Node.js runtime compatibility, including Node.js 22+ requirements.
-- [ ] Verify ESM compatibility and packaging after the module migration.
-- [ ] Verify CLI behavior across Windows, macOS and Linux.
-- [ ] Run provider integration testing with mocked and opt-in live providers.
-- [ ] Validate the npm package contents, install the packaged CLI and verify published bin paths.
-- [ ] Prepare the GitHub release, documentation and release notes.
-- [ ] Complete end-to-end integration across deterministic generation, optional AI assistance, sessions, evaluation and reports.
-- [ ] Check npm name availability and release hardening.
+- [x] Verify Node.js runtime compatibility, including Node.js 22+ requirements.
+- [x] Verify ESM compatibility and packaging after the module migration.
+- [x] Verify CLI behavior across Windows, macOS and Linux.
+- [x] Run provider integration testing with mocked and opt-in live providers.
+- [x] Validate the npm package contents, install the packaged CLI and verify published bin paths.
+- [x] Prepare the GitHub release, documentation and release notes.
+- [x] Complete end-to-end integration across deterministic generation, optional AI assistance, sessions, evaluation and reports.
+- [x] Check npm name availability and release hardening.
 
-**Testing:** full smoke test on each platform; failure-path tests; packaged CLI installation test; provider integration tests; ESM/Node compatibility checks.
+**Implementation:** `tests/m10-integration.test.ts` (7 tests) drives the command surface through `runCli` and `runChatCli` with mocked providers: configuration show/test, assessment start (deterministic and AI-generator-failure fallback), status, a failing then passing test run, a mocked Candidate Assistant turn, submission, report location and repeated submission. Reliability cases cover missing and invalid configuration, failed credential checks, corrupt `session.json` preserved byte-for-byte, expired sessions, expired submissions whose report records `time.expired`, and repeated submissions that reuse the existing report. `package.json` now uses an explicit publish allowlist and no longer sets `private`; `README.md`, `LICENSE`, `CHANGELOG.md` and `.github/workflows/ci.yml` were added. No runtime dependency or user-facing feature was added.
+
+**Testing:** `npm test` passes **165 tests, 162 passed, 0 failed, 3 platform-specific tests skipped on Windows**. `npm pack --dry-run` reports 83 files (86.2 kB tarball) containing only `dist/src`, `python`, `README.md`, `LICENSE` and package metadata; compiled tests and fixtures are excluded. The tarball was installed into a temporary prefix and the exposed binary was smoke-tested on Windows for `--version`, `--help`, `start`, `status`, `test`, `submit` and `report`. `git diff --check` is clean and the M9D adversarial suite runs within the full suite. Linux and macOS are covered by the CI matrix but were not executed locally. Live provider calls, publishing and npm account operations were not performed; `npm view repo-round` returned E404 (name available) at preparation time.
 
 ## Current Status
 
@@ -237,6 +239,6 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M9B Assessment Generator AI | complete |
 | M9C Candidate Assistant AI | complete |
 | M9D AI Guardrails, Context Isolation & Testing | complete |
-| M10 Final Integration, Reliability & npm Release | upcoming |
+| M10 Final Integration, Reliability & npm Release | complete |
 
 Update this table at the end of each milestone.

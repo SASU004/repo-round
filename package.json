@@ -2,15 +2,16 @@
   "name": "repo-round",
   "version": "0.1.0",
   "description": "Turn an existing codebase into a timed, AI-assisted coding assessment.",
-  "private": true,
   "type": "module",
   "main": "dist/src/index.js",
   "bin": {
     "repo-round": "dist/src/index.js"
   },
   "files": [
-    "dist",
-    "python"
+    "dist/src",
+    "python",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",

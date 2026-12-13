@@ -10,6 +10,7 @@ import {
   defaultConfigDirectory,
   describeProfile,
   readAiConfig,
+  sanitizeProfileText,
   setProfile,
   writeAiConfig,
 } from "./config.js";
@@ -159,7 +160,9 @@ function chooseModel(
       prompt,
       `Model identifier${hint} (enter any model ID supported by the provider): `,
     );
-    const model = currentOrDefault(answer, current?.model ?? "");
+    const model = sanitizeProfileText(
+      currentOrDefault(answer, current?.model ?? ""),
+    );
     if (model) {
       return model;
     }
@@ -185,7 +188,10 @@ function chooseBaseUrl(
       `Base URL${hint}${required ? " (required)" : " (optional, press Enter to skip)"}: `,
     );
     if (answer) {
-      return answer;
+      const cleaned = sanitizeProfileText(answer);
+      if (cleaned) {
+        return cleaned;
+      }
     }
     if (current?.baseUrl) {
       return current.baseUrl;

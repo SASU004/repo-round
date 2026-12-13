@@ -11,10 +11,39 @@ import {
   AiProfileName,
 } from "./types.js";
 
+const ANSI_OSC = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+const ANSI_CSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+const ANSI_OTHER = /\u001b[@-_]/g;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/**
+ * Removes terminal control sequences from a configured value.
+ *
+ * Interactive prompts can capture arrow-key escape bytes while a line is being
+ * edited. Those bytes are invisible in the terminal but are persisted into the
+ * model or base-URL string, and a provider then rejects the value (Ollama, for
+ * example, reports "invalid model name"). Sanitising on read repairs configs
+ * that were already written and keeps a corrupted value from being re-saved.
+ */
+export function sanitizeProfileText(value: string): string {
+  return value
+    .replace(ANSI_OSC, "")
+    .replace(ANSI_CSI, "")
+    .replace(ANSI_OTHER, "")
+    .replace(CONTROL_CHARACTERS, "")
+    .trim();
+}
+
 const profileSchema = z.object({
   provider: z.enum(AI_PROVIDER_IDS),
-  model: z.string().trim().min(1),
-  baseUrl: z.string().trim().min(1).optional(),
+  model: z.preprocess(
+    (value) => (typeof value === "string" ? sanitizeProfileText(value) : value),
+    z.string().min(1),
+  ),
+  baseUrl: z.preprocess(
+    (value) => (typeof value === "string" ? sanitizeProfileText(value) : value),
+    z.string().min(1).optional(),
+  ),
 });
 
 const configSchema = z.object({
@@ -92,7 +121,7 @@ export function writeAiConfig(config: AiConfig, directory?: string): string {
   const temporary = `${target}.${process.pid}.tmp`;
   try {
     mkdirSync(resolve(target, ".."), { recursive: true });
-    writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, {
+    writeFileSync(temporary, `${JSON.stringify(result.data, null, 2)}\n`, {
       encoding: "utf8",
       mode: 0o600,
     });

@@ -445,6 +445,52 @@ describe("AI runtime", () => {
     assert.match(result.message, /Connected/);
   });
 
+  it("tests both profiles when an Ollama model captured escape sequences", async () => {
+    const directory = temporaryDirectory();
+    const path = join(directory, "config.json");
+    // Simulate a config written before sanitisation existed: the interactive
+    // prompt captured arrow-key bytes in front of the model identifier.
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 1,
+        profiles: {
+          assessment: { provider: "ollama", model: "qwen3:4b" },
+          assistant: {
+            provider: "ollama",
+            model: "\u001b[A\u001b[A\u001b[Bqwen3:4b",
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const config = readAiConfig(directory);
+    assert.equal(config.profiles.assessment?.model, "qwen3:4b");
+    assert.equal(config.profiles.assistant?.model, "qwen3:4b");
+
+    const runtime = createAiRuntime({
+      configDirectory: directory,
+      credentialStore: new MemoryCredentialStore(),
+      environment: {},
+      modelFactory: fakeModelFactory(),
+      sdk: fakeSdk({}),
+    });
+
+    for (const profile of ["assessment", "assistant"] as const) {
+      assert.equal(runtime.resolveProfile(profile).model, "qwen3:4b");
+      const result = await runtime.testConnection(profile);
+      assert.equal(result.ok, true, result.message);
+      assert.equal(result.provider, "ollama");
+      assert.equal(result.model, "qwen3:4b");
+    }
+
+    writeAiConfig(config, directory);
+    const persisted = readFileSync(path, "utf8");
+    assert.equal(JSON.parse(persisted).profiles.assistant.model, "qwen3:4b");
+    assert.doesNotMatch(persisted, /\u001b/);
+  });
+
   it("returns a failure result for unconfigured profiles", async () => {
     const directory = temporaryDirectory();
     const runtime = createAiRuntime({

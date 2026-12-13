@@ -195,6 +195,25 @@ describe("assessment sessions", () => {
     assert.match(testRun.output, /time limit has passed/);
   });
 
+  it("supports a 5-minute duration with the correct remaining time", () => {
+    const fixture = project();
+    const started = invoke(["start", "--duration", "5"], fixture.root);
+    assert.equal(started.code, 0, started.output);
+    assert.match(started.output, /Duration: 5 minute/);
+    assert.match(started.output, /Remaining: 5m 00s/);
+
+    const session = readSession(fixture.sessionDirectory);
+    assert.equal(session.durationMinutes, 5);
+    assert.equal(
+      session.deadline,
+      new Date(Date.parse(START) + 5 * 60_000).toISOString(),
+    );
+
+    const later = invoke(["status"], fixture.root, "2026-03-04T10:02:00.000Z");
+    assert.equal(later.code, 0, later.output);
+    assert.match(later.output, /Remaining: 3m 00s/);
+  });
+
   it("refuses duplicate starts without overwriting the existing session", () => {
     const fixture = project();
     assert.equal(invoke(["start"], fixture.root).code, 0);
@@ -325,5 +344,21 @@ class TestWorkspace(unittest.TestCase):
     const timeout = invoke(["test", "--timeout", "nope"], fixture.root);
     assert.equal(timeout.code, 1);
     assert.match(timeout.output, /positive whole number/);
+
+    const negative = invoke(["start", "--duration", "-5"], fixture.root);
+    assert.equal(negative.code, 1, negative.output);
+    assert.match(negative.output, /requires a value|positive whole number/);
+
+    for (const value of ["1.5", "abc"]) {
+      const invalid = invoke(["start", "--duration", value], fixture.root);
+      assert.equal(invalid.code, 1, invalid.output);
+      assert.match(invalid.output, /positive whole number/);
+    }
+
+    const missing = invoke(["start", "--duration"], fixture.root);
+    assert.equal(missing.code, 1, missing.output);
+    assert.match(missing.output, /requires a value/);
+
+    assert.ok(!existsSync(fixture.sessionDirectory));
   });
 });

@@ -180,9 +180,19 @@ For the first version, prefer challenge targets that are:
 - Relatively isolated from complex side effects and external services.
 - Replaceable without destroying the entire project structure.
 
-The generator should understand enough surrounding code and dependencies to choose safe targets. Later versions can support multi-file tasks and more complex interactions.
+The generator should understand enough surrounding code and dependencies to choose safe targets. A later milestone extends this to multi-file and interconnected challenges through the **Difficulty-Aware Interconnected Assessment Engine**, documented in `ARCHITECTURE.md`. In that model a challenge is a localized modification to a working application, one shared candidate workspace evolves across all challenges, and challenges, dependencies and tests are connected through explicit many-to-many relationships. It is design-only; no part of that engine is implemented yet.
 
 The candidate-facing copy should retain relevant imports, signatures, interfaces and surrounding code. Only selected implementation bodies should become incomplete, unless the generated task explicitly requires broader changes.
+
+### Difficulty levels (planned)
+
+The planned engine assigns each generated assessment one difficulty band and derives the rest of the plan from it:
+
+- **Easy** — predominantly independent changes. Each challenge is one localized edit with one or two direct tests, and no test needs more than one challenge.
+- **Medium** — pairwise dependencies. Challenges are connected in pairs, and at least one test only passes when both challenges are fixed.
+- **Hard** — multi-component dependencies. A challenge spans several connected parts of the application across at least two files, and some tests require two or three challenges to be fixed together.
+
+Hard difficulty comes from reasoning and dependency structure, not from writing more code. Every challenge keeps a small edit budget, and a plan that would exceed the total changed-share cap is rejected and regenerated. The derived time budget uses the difficulty band, the number of localized edits, the dependency graph and the expected interaction complexity; `--duration` remains an explicit override. All of this is documented in `ARCHITECTURE.md` and scheduled as M11; it is not implemented yet.
 
 ### Tests and reference implementation
 
@@ -425,6 +435,7 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - AI integration is implemented with Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs, an OS credential abstraction, the Assessment Generator AI and the read-only Candidate Assistant AI (`repo-round chat`).
 - M9D added shared filesystem guardrails, prompt-injection boundaries, response guardrails, conversation isolation and adversarial security tests.
 - Final integration (M10) is implemented: Node.js/ESM compatibility, cross-platform CI verification, provider integration testing with mocked providers, npm package validation, release preparation and end-to-end hardening.
+- The Difficulty-Aware Interconnected Assessment Engine is documented in `ARCHITECTURE.md` and scheduled as M11: localized modifications instead of function re-implementation, one shared evolving candidate workspace, explicit challenge/dependency/test links, difficulty classification, a derived time budget with a `--duration` override, and unique-test scoring. Documentation only; implementation has not started.
 
 ### Not yet done / not confirmed
 - Live provider calls were not executed as part of the automated suite; Linux and macOS are covered by the CI configuration but were not run locally.
@@ -438,6 +449,7 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - No final strategy for handling existing project dependencies/virtual environments has been chosen.
 - Challenge selection uses deterministic heuristics implemented in M3; further tuning remains open.
 - Scoring uses equal test weighting implemented in M8; subjective or weighted rubric scoring remains out of scope.
+- The M11 Difficulty-Aware Interconnected Assessment Engine is not implemented. Difficulty feature weights, band thresholds and time-budget coefficients are provisional and await calibration against real repositories, and dependency inference for dynamic Python remains heuristic only.
 
 ## 13. Important open design questions for later
 
@@ -446,7 +458,7 @@ Resolve these as implementation reveals the need; do not block the initial docs-
 2. Whether to use Python's built-in AST, Tree-sitter, or both for source analysis.
 3. How to create a clean independent copy or Git worktree safely across Windows/macOS/Linux.
 4. How to handle dependencies: reuse the user's environment, create a candidate virtual environment, or provide a documented setup step.
-5. How to choose challenge targets and determine challenge count/difficulty.
+5. How to choose challenge targets and determine challenge count/difficulty. **Answered by the documented design:** the Difficulty-Aware Interconnected Assessment Engine in `ARCHITECTURE.md` defines the selection model, difficulty classification and budget derivation, with empirical calibration still open.
 6. When to reuse existing tests versus generate new ones, and how to validate generated tests robustly.
 7. How to preserve project behaviour while stubbing selected functions.
 8. How to configure Vercel AI SDK providers (official, OpenRouter, Ollama/local, OpenAI-compatible/custom), store credentials with the OS abstraction/environment fallback, and configure separate models for assessment generation and candidate assistance without making paid API access mandatory.

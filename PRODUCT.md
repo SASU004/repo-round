@@ -23,15 +23,15 @@ Not a hiring platform. The local MVP is a practice tool, not tamper-proof procto
 
 1. **CLI-first workflow** — run `repo-round` inside an existing project.
 2. **Repository analysis** — detect source files, functions/classes, tests and dependencies.
-3. **Challenge selection** — choose safe, self-contained targets.
-4. **Incomplete implementation generation** — remove/stub selected bodies while keeping signatures, imports and surrounding code.
+3. **Challenge selection and difficulty planning** — choose safe, mostly self-contained targets, then connect them into an easy, medium or hard assessment plan.
+4. **Incomplete implementation generation** — remove/stub selected bodies while keeping signatures, imports and surrounding code, so each challenge is a small localized change inside one working application.
 5. **Assignment generation** — README/spec describing required behaviour without revealing the solution.
 6. **Test preparation** — reuse existing tests where suitable and/or generate new ones.
 7. **Validation** — run generated tests against the reference implementation before presenting a challenge.
 8. **Isolated workspace** — candidate works on a separate copy; the source repo is untouched.
 9. **Session + timer** — persisted start time/deadline, remaining time, session state.
 10. **Test execution** — candidates run tests from the CLI.
-11. **Submission + report** — test outcomes, completion status and assessment results.
+11. **Submission + report** — test outcomes, completion status, dependency-aware assessment results, unique-test scoring and the time budget actually granted.
 12. **Assessment Generator AI (planned, optional)** — repo-context understanding, challenge
     descriptions, assignment improvements, structured metadata and additional test suggestions.
 13. **Candidate Assistant AI (planned)** — a read-only terminal assistant for code explanation,
@@ -54,8 +54,8 @@ repo-round chat     # Planned: read-only candidate assistant during an active as
 1. `cd my-python-project`
 2. `repo-round start`
 3. Tool analyses the project, generates an isolated assessment and validates it.
-4. Terminal announces the round has started and shows duration, challenge count,
-   workspace path and remaining time.
+4. Terminal announces the round has started and shows difficulty, duration, challenge
+   count, workspace path and remaining time.
 5. Candidate opens `candidate-workspace` in any editor and implements the missing code.
 6. Candidate runs `repo-round test`, checks `repo-round status`, finishes with `repo-round submit`.
 7. Optionally, the candidate uses the planned `repo-round chat` assistant for code explanation,
@@ -83,6 +83,54 @@ descriptions, instructions and test candidates.
   local inference must remain possible without a paid API.
 - Planned AI framework work includes Node.js 22+ and ESM compatibility review; the current
   CommonJS CLI remains the implemented baseline until that migration is completed.
+
+## Difficulty-Aware Interconnected Assessments (planned)
+
+Repo Round is moving from "four independent stubbed functions" to one **Difficulty-Aware
+Interconnected Assessment Engine**. The engine is documented in `ARCHITECTURE.md`; it is not
+implemented yet. Existing functionality (analysis, selection, generation, test preparation,
+sessions, execution, reporting) stays as it is until the milestone that builds it begins.
+
+The product change is about *what a challenge is*:
+
+- A challenge is a **localized modification to one working application**, not a re-implementation
+  exercise. The candidate keeps a running project and changes a few small, targeted pieces of it.
+- There is **one shared, continuously evolving candidate workspace**. Challenges are not separate
+  mini-repositories, and later work builds on earlier work.
+- Challenges, dependencies and tests are connected through **explicit many-to-many relationships**.
+  One challenge can affect several tests, and one test can require several challenges.
+
+### Difficulty levels
+
+| Level | Shape of the assessment | Typical candidate experience |
+| --- | --- | --- |
+| **Easy** | Predominantly independent changes. Each challenge has one or two direct tests; no test needs more than one challenge. | Change one small function, run one test file, repeat. |
+| **Medium** | Pairwise dependencies. Some challenges must be solved together or in order, and at least one test needs two challenges. | Finish a pair of related changes before their tests pass. |
+| **Hard** | Multi-component dependencies. A challenge spans several connected parts of the application, and some tests only pass when two or three challenges are fixed. | Reason about the whole flow, then fix the chain. |
+
+Hard difficulty is created by **reasoning and dependencies**, not by size. Every challenge keeps a
+small edit budget: a bounded number of changed statements per component and a cap on the total
+changed share of the repository. If a candidate would have to write a large amount of code, the
+plan is rejected and regenerated instead of being presented as "hard".
+
+### Budgets and scoring
+
+- The time budget is **derived**, not typed in by the candidate: `repo-round start` computes it
+  from the requested difficulty, the number of localized edits, the dependency graph and the
+  expected interaction complexity (expected test runs, diagnosis cycles and assistant allowance).
+  A manual `--duration` still works and becomes an explicit override.
+- Scoring is based on **unique executable tests**. A test linked to three challenges is executed
+  once and counted once. Per-challenge views are attribution, not additional points, so total
+  success can never exceed 100% through shared tests.
+- Reference solutions, private assessment tests and the dependency plan remain private to the
+  session and are never exposed in the candidate workspace.
+
+### Scope position
+
+This section is the product contract for the redesign. The MVP still ships one local assessment at
+a time with test-based scoring; difficulty changes how that assessment is planned, budgeted and
+reported, not what counts as a pass. Weighted or subjective code-quality scoring remains out of
+scope.
 
 ## AI Providers and Credentials
 

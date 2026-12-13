@@ -210,6 +210,317 @@ never execute the analysed repository. Validation copies are temporary and remov
 afterward; the source repository and candidate workspace are not modified. This is still a
 local practice tool, not a tamper-proof assessment environment.
 
+## Difficulty-Aware Interconnected Assessment Engine
+
+> **Status: proposed design, not implemented.** The sections below describe the target model for
+> a later milestone. Everything already implemented (analysis, selection, generation, test
+> preparation, sessions, execution, reporting) keeps working unchanged until that milestone
+> starts. Where this design adds fields, they are additive and versioned; no existing guarantee
+> is removed.
+
+### Goals and invariants
+
+The engine replaces "a set of independent stubbed functions" with "one small, connected change
+plan against a working application". The invariants are:
+
+1. A challenge is a **localized modification** to the existing application: one or more small,
+   named edits inside files that already exist. A challenge never means "write this function from
+   scratch in isolation", and it never means "rewrite the module".
+2. There is **one shared, evolving candidate workspace**. Every challenge is applied to the same
+   working copy, in dependency order, and later challenges build on earlier fixes.
+3. Challenges, dependencies and tests are connected by **explicit many-to-many relationships**.
+   One challenge may affect several tests; one test may require several challenges.
+4. Difficulty comes from **reasoning and dependency depth**, not from edit volume. Each challenge
+   carries an edit budget, and the plan carries a total-changed-share cap.
+5. Test scoring is computed once over the **unique set of executable tests**. Shared tests are
+   attributed to challenges for reporting, never counted twice.
+6. The original repository and the reference solutions stay read-only and private, exactly as the
+   current isolation guarantees require.
+
+### Proposed data structures
+
+The plan is a first-class artifact, not a side effect of selection. It is written next to the
+manifest and validated as a unit before any workspace is published.
+
+```ts
+type DifficultyLevel = "easy" | "medium" | "hard";
+
+interface AssessmentPlan {
+  schemaVersion: 2;
+  planId: string;
+  assessmentId: string;
+  generatedAt: string;
+  difficulty: DifficultyLevel;
+  difficultyProfile: DifficultyProfile;
+  budget: AssessmentBudget;
+  challenges: ChallengeDefinition[];
+  dependencies: ChallengeDependency[];
+  tests: TestDefinition[];
+  links: ChallengeTestLink[];
+  scoring: ScoringPolicy;
+  warnings: string[];
+}
+
+interface ChallengeDefinition {
+  challengeId: string;
+  title: string;
+  kind: "localized-modification";
+  components: ChallengeComponent[];      // >= 1; > 1 for medium/hard
+  contract: {
+    signature: ChallengeSignature;      // reuses the M4 signature model
+    behaviour: string[];                // observable requirements
+    invariants: string[];               // must-not-break statements
+  };
+  editBudget: {
+    maxChangedStatements: number;       // per component default 1-15
+    maxFiles: number;                   // 1 for easy/medium, <= 3 for hard
+  };
+  difficultyContribution: number;       // 0-100, see classification
+}
+
+interface ChallengeComponent {
+  componentId: string;
+  challengeId: string;
+  filePath: string;                     // repository-relative, forward slashes
+  qualifiedName: string;
+  parentClass: string | null;
+  location: SourceLocation;             // function/method body being changed
+  changeKind:
+    | "replace-body"
+    | "add-guard"
+    | "extend-branch"
+    | "thread-parameter"
+    | "introduce-abstraction";
+  editBudget: { maxChangedStatements: number; maxDeletedStatements: number };
+}
+
+interface ChallengeDependency {
+  dependencyId: string;
+  fromChallengeId: string;              // the dependent challenge
+  toChallengeId: string;                // the prerequisite
+  kind:
+    | "sequential-prerequisite"         // to must be solved before from is testable
+    | "shared-contract"                 // both rely on the same agreed behaviour
+    | "data-flow"                       // output of one feeds the other
+    | "cross-module";                   // different files/packages cooperate
+  required: boolean;                    // required edges block completion
+  rationale: string;                    // why the engine believes the edge exists
+  evidence: string[];                   // call edge, shared symbol, test co-occurrence, ...
+  verification: "static" | "unverified";
+}
+
+interface TestDefinition {
+  testId: string;
+  source: "existing" | "generated";
+  visibility: "candidate-visible" | "private";
+  filePath: string;
+  name: string;
+  kind: "unit" | "integration" | "combination" | "regression";
+  challengeRequirement: "single" | "combination";
+  evidence: string[];
+  validationStatus: ValidationStatus;   // reuses the M6 status model
+}
+
+interface ChallengeTestLink {
+  challengeId: string;
+  testId: string;
+  relation: "direct" | "contributing" | "regression";
+  necessity: "required" | "supporting";
+}
+
+interface DifficultyProfile {
+  level: DifficultyLevel;
+  score: number;                        // 0-100, see classification
+  dependencyDensity: number;            // edges / challenges
+  maxFanIn: number;
+  maxFanOut: number;
+  averageComponentsPerChallenge: number;
+  combinationTestRatio: number;         // combination tests / tests
+  crossFileRatio: number;               // components outside the seed file
+  medianEditSize: number;               // changed statements per component
+  thresholds: { easyMax: number; mediumMax: number };
+}
+
+interface AssessmentBudget {
+  derivedMinutes: number;
+  overrideMinutes: number | null;       // explicit `--duration`
+  appliedMinutes: number;               // override ?? derived
+  breakdown: {
+    base: number;
+    edits: number;
+    dependencies: number;
+    combinations: number;
+    interaction: number;
+  };
+  phases: { orientation: number; implementation: number; verification: number };
+  cappedBy: "none" | "minimum" | "maximum" | "override";
+}
+
+interface ScoringPolicy {
+  method: "unique-test-weighting";
+  weightPerTest: 1;
+  combinationPolicy: "all-required" | "any-required";
+  attribution: "shared";                // attribution never adds score
+  challengeCompletionRule: "direct-tests-pass";
+}
+```
+
+Relationship to the existing types: `ManifestChallenge` gains `difficultyContribution`,
+`components` (candidate-safe summary) and `dependencyIds`; `TestRecord` replaces the single
+`challengeId` with membership in `ChallengeTestLink` (the field stays as a compatibility
+convenience for existing readers); `AssignmentConfiguration` gains `difficulty`, `planPath` and
+`budget`; `TimeMetrics` gains `configuredDurationMinutes` semantics split into
+`derivedDurationMinutes | overrideDurationMinutes`.
+
+### Many-to-many invariants
+
+The junctions are the source of truth, and generation fails rather than publishing a plan that
+breaks any of these:
+
+- `(challengeId, testId)` is unique in `links`.
+- Every challenge has at least one `direct` + `required` test; otherwise it is not a challenge,
+  it is an untested edit.
+- A test may link to any number of challenges. A test linked to two or more challenges is a
+  **combination test** and must be typed `combination`.
+- A combination test executes exactly once. Its outcome is stored once and attributed to all
+  linked challenges.
+- Every `required` dependency edge references existing challenges and forms a DAG. Cycles are a
+  planning error, not a candidate puzzle.
+- Every component belongs to exactly one challenge and one file; components never overlap.
+- A test's linked challenges are exactly the challenges whose fixes it needs. "Needs" is recorded
+  as `necessity: "required"`; merely related coverage is `supporting`.
+
+### Selection model
+
+Selection is seeded growth rather than top-N ranking. The existing M3 eligibility filters
+(`ExclusionCode`, body size, complexity, parameter count, dependency complexity) still decide
+which functions are *candidates*; the engine then assembles them into a plan.
+
+```text
+1. Score and rank eligible functions (existing M3 scoring, unchanged).
+2. Choose seed functions inside one module, preferring functions already covered by tests.
+3. Grow the plan according to the requested difficulty:
+     easy   -> keep seeds independent; one component per challenge; no dependency edges.
+     medium -> connect seeds pairwise; at least two dependency edges; every challenge
+               participates in exactly one pair; add one combination test per pair.
+     hard   -> build a chain or small DAG of 2-3 challenges across >= 2 files;
+               at least one combination test requiring 2-3 challenges; add
+               regression tests for the broader flow.
+4. Infer dependency edges (below), drop edges that cannot be justified, and reject the
+   plan if the requested difficulty is no longer achievable.
+5. Link tests: direct tests per challenge, combination tests per edge group, regression
+   tests for shared contracts.
+6. Classify difficulty, compute the budget, and verify edit budgets and the changed-share cap.
+```
+
+Dependency inference is static and heuristic. Signals, strongest first: an existing call edge in
+the analysed call graph; a shared symbol (module constant, class attribute, injected parameter);
+parameter threading (one function's output is another's input); test co-occurrence (the same test
+case exercises both); import adjacency across modules. Each edge records the signal that produced
+it and is marked `verification: "unverified"` when the signal is indirect (dynamic dispatch,
+duck typing, monkeypatching). Unverified edges are never `required`.
+
+Config changes implied by the model: `maxPerFile` relaxes from `1` to a difficulty-dependent value
+(1 easy, 2 medium, 3 hard) and `count` becomes a range (`minChallenges`/`maxChallenges`) rather
+than a fixed target. Both stay configurable and default to today's behaviour for easy.
+
+### Difficulty classification
+
+The engine computes a profile score, then checks that it lands in the requested band. Requested
+difficulty is a target; the engine never labels a plan "hard" just because it is large.
+
+| Feature | Weight | Direction |
+| --- | --- | --- |
+| Dependency density (`edges / challenges`) | 25 | higher is harder |
+| Max fan-in / fan-out of the dependency DAG | 15 | higher is harder |
+| Average components per challenge | 15 | higher is harder |
+| Combination-test ratio | 20 | higher is harder |
+| Cross-file ratio of components | 15 | higher is harder |
+| Median edit size | 10 | higher is mildly harder, capped |
+
+Default bands: `score < 35` → easy, `35-64` → medium, `>= 65` → hard. Thresholds live in
+`DifficultyConfig` and are provisional until calibrated against real assessments.
+
+Hard is additionally constrained: at least two files touched, at least one test with two or more
+`required` challenge links, and no single challenge above its edit budget. Easy is additionally
+constrained: no dependency edges and no combination tests. A plan that cannot satisfy the band is
+rejected with the reason (`difficulty-unreachable`, `edit-budget-exceeded`,
+`insufficient-combination-coverage`) and regenerated up to a small attempt cap; repeated failure
+falls back to the nearest achievable band and says so in the plan warnings.
+
+### Time-budget formula
+
+Duration is derived, not guessed. `--duration` remains an explicit override and wins outright.
+
+```text
+base          = easy 20 | medium 40 | hard 70          (minutes)
+edits         = 5  * totalComponents
+dependencies  = 6  * requiredDependencyEdges
+combinations  = 8  * combinationTests
+interaction   = 4  * expectedDebugCycles + 2 * assistantTurns
+raw           = base + edits + dependencies + combinations + interaction
+derived       = clamp(roundToFive(raw), 15, 240)
+applied       = overrideMinutes ?? derived
+```
+
+`expectedDebugCycles` and `assistantTurns` come from the difficulty profile (easy 1-2, medium 2-4,
+hard 4-6 cycles) and from the configured assistant allowance; both are recorded in the budget so a
+report can explain the number. The phase split is guidance shown to the candidate, not enforced by
+the timer: orientation ~10%, implementation ~70%, verification ~20%. Sessions keep a single
+deadline; `session.json` records `derivedDurationMinutes`, `overrideDurationMinutes` and
+`appliedDurationMinutes` so a report can distinguish "the candidate asked for 90 minutes" from
+"the engine estimated 65".
+
+### Evaluation methodology
+
+Evaluation keeps the existing pipeline and changes only how tests are counted and attributed.
+
+- The scored universe is the **union of unique `testId`s** in the manifest: existing tests,
+  candidate-visible generated tests and private assessment tests. A test appears once.
+- Candidate-visible and private copies of the same test share one `testId` and one outcome. The
+  existing "no double counting" rule generalises from per-challenge to per-plan.
+- `overallSuccessPercentage = passedUniqueTests / executedUniqueTests`, weights all 1, execution
+  errors and timeouts count as unsuccessful. `ScoringBreakdown.method` stays
+  `"equal-test-weighting"`.
+- Per-challenge results are **attribution views**: a challenge lists its direct tests, its
+  contributing tests and its combination tests, but those views never add to the plan score.
+  The report states this explicitly so a reader cannot sum challenge percentages.
+- Challenge completion requires the challenge's `direct` + `required` tests to pass. A challenge
+  whose `required` dependencies are unresolved is reported as `blocked` (new status) rather than
+  failed, so the report separates "not finished" from "not reachable yet".
+- A combination test passes only when every `required` challenge it links to is fixed. With
+  `combinationPolicy: "all-required"` a partially fixed chain fails the combination test but can
+  still complete the individual challenges whose direct tests pass.
+- The report adds a `plan` section: difficulty profile, budget breakdown, dependency DAG, and a
+  challenge × test coverage matrix with the unique-test totals, so the arithmetic is auditable.
+- Partial-credit weighting inside a combination test remains open (see Open Decisions); until it is
+  decided, combination tests are binary and count once.
+
+### Manifest and artifact changes
+
+- `assessment-manifest.json` moves to `schemaVersion: 2`. New fields are additive and optional for
+  readers: `difficulty`, `plan` (candidate-safe summary), `budget`, `dependencies` (edges with
+  rationale, no private paths), and per-challenge `components`.
+- The full plan, the dependency graph and the coverage matrix live under `private/plan/` and are
+  never copied into `candidate-workspace`.
+- Version-1 manifests remain readable: a v1 assessment is treated as an easy plan with every test
+  directly linked to its single challenge and no dependency edges.
+
+### Isolation guarantees under the new model
+
+The existing guarantees are unchanged and are restated because multi-component challenges make
+them easier to violate by accident:
+
+- The source repository stays read-only; every edit is applied to the candidate workspace copy.
+- Reference solutions remain per-component (`private/reference-solutions/challenges/`) plus the
+  untouched original files; a multi-component challenge stores one reference snippet per
+  component and never a merged "solution file" in the candidate tree.
+- Dependency edges reveal structure, not answers. Candidate-facing edges may name files and
+  qualified names, never reference implementations or private test bodies.
+- Private assessment tests, the full plan and the coverage matrix stay outside the candidate
+  workspace; the existing path guard continues to refuse `private/`, `reference*/`,
+  `assessment-tests`, `session.json`, `results/` and symlinked paths.
+
 ## Data Flow (`repo-round start`)
 
 ```text
@@ -278,6 +589,13 @@ repo-round-session/
         ├── manifest.json
         └── test_rr_*.py
 ```
+
+Planned addition for the Difficulty-Aware Interconnected Assessment Engine (not implemented yet):
+`private/plan/` holds `assessment-plan.json` (challenges, components, dependencies, links),
+`dependency-graph.json` (required edges plus the static evidence that produced them) and
+`coverage-matrix.json` (the challenge × test attribution used by the report). The
+candidate-facing summary — difficulty, budget and dependency structure — stays inside
+`assessment-manifest.json`; no plan artifact is ever copied into `candidate-workspace/`.
 
 - The session directory lives beside the source project, never inside it.
 - An existing session directory is refused, not silently overwritten.
@@ -614,6 +932,16 @@ corrupt an assessment session. Tests and final evaluation never require an LLM.
   execution error rather than a crash. Corrupt manifests or missing workspaces produce
   actionable errors. LLM-based and subjective code-quality scoring are out of scope.
 
+### Plan-aware reporting (proposed)
+
+Evaluation currently groups tests by a single `challengeId` and scores with equal test weighting.
+The Difficulty-Aware Interconnected Assessment Engine generalises that rule without changing it:
+the scored universe becomes the unique `testId` set across all challenges, shared and combination
+tests are executed and counted once, and per-challenge results become attribution views defined by
+`ChallengeTestLink`. Report additions are the difficulty profile, the derived budget, the
+dependency DAG and the challenge × test coverage matrix. Until that milestone lands, `report.json`
+keeps schema version 1 and the accounting described above.
+
 ## Security Model
 
 Local-first only. A determined user can inspect local files. Strong hidden-test secrecy
@@ -657,7 +985,10 @@ unaffected.
    the user to move or delete the old session.
 7. Report contents beyond objective test results, and whether weighted scoring or qualitative
    feedback is justified.
-8. Test-to-challenge mapping beyond name/source heuristics.
+8. Test-to-challenge mapping beyond name/source heuristics for existing tests. The
+   Difficulty-Aware Interconnected Assessment Engine defines explicit links
+   (`ChallengeTestLink`, unique `(challengeId, testId)` pairs) for planned tests; inferring
+   the same links for pre-existing project tests is still heuristic.
 9. ESM/Node migration is complete: `engines.node` is `>=22`, the build and tests use ESM with
    NodeNext resolution, and the packaged bin path remains `dist/src/index.js`. Packaged-install
    verification is complete for Windows and covered by the CI matrix for Linux and macOS.
@@ -665,3 +996,19 @@ unaffected.
     how to bound conversation history, and how strongly to enforce progressive hints.
 11. Provider-specific structured-output support and fallback behavior when a selected model
     cannot reliably satisfy Zod schemas or streaming requirements.
+12. Difficulty-band calibration: the feature weights (25/15/15/20/15/10) and band thresholds
+    (under 35 easy, 35-64 medium, 65 and above hard) are provisional and must be measured
+    against real repositories before they are treated as stable.
+13. Time-budget calibration: the base minutes (20/40/70) and coefficients (5 per component,
+    6 per required dependency edge, 8 per combination test, 4 per debug cycle, 2 per assistant
+    turn) are estimates. They need empirical tuning, and it is still open whether assistant
+    turns should consume budget at all or only reduce the interaction allowance.
+14. Dependency-inference precision for dynamic Python: duck typing, monkeypatching, decorators,
+    plugin registries and string-based dispatch can hide real edges and invent false ones.
+    How aggressively `unverified` edges should influence selection and difficulty is unresolved.
+15. Partial credit inside combination tests: a test that needs two challenges currently passes
+    only when both are fixed. Whether a blocked challenge can earn credit for its own direct
+    tests while the plan score stays unique-test based is still open.
+16. Manifest migration: `schemaVersion: 2` adds difficulty, plan and link data. Whether older
+    readers should downgrade a v2 plan to a v1 easy assessment, and whether a v1 manifest can be
+    upgraded in place, is not decided.

@@ -222,6 +222,24 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `npm test` passes **165 tests, 162 passed, 0 failed, 3 platform-specific tests skipped on Windows**. `npm pack --dry-run` reports 83 files (86.2 kB tarball) containing only `dist/src`, `python`, `README.md`, `LICENSE` and package metadata; compiled tests and fixtures are excluded. The tarball was installed into a temporary prefix and the exposed binary was smoke-tested on Windows for `--version`, `--help`, `start`, `status`, `test`, `submit` and `report`. `git diff --check` is clean and the M9D adversarial suite runs within the full suite. Linux and macOS are covered by the CI matrix but were not executed locally. Live provider calls, publishing and npm account operations were not performed; `npm view repo-round` returned E404 (name available) at preparation time.
 
+## M11 — Difficulty-Aware Interconnected Assessment Engine (design complete, implementation not started)
+
+- [ ] Add plan data structures (`AssessmentPlan`, `ChallengeDefinition`, `ChallengeComponent`, `ChallengeDependency`, `TestDefinition`, `ChallengeTestLink`, `DifficultyProfile`, `AssessmentBudget`, `ScoringPolicy`) and their validators.
+- [ ] Extend selection from fixed-size top-N ranking to seeded growth that builds easy, medium and hard plans with explicit dependency edges.
+- [ ] Relax `maxPerFile` per difficulty and allow one challenge to own several components across files.
+- [ ] Implement static dependency inference (call edges, shared symbols, parameter threading, test co-occurrence, import adjacency) with evidence and a `verified`/`unverified` marker.
+- [ ] Implement difficulty classification and reject or regenerate plans whose measured difficulty does not match the request or that exceed the edit budget.
+- [ ] Implement the derived time-budget formula with an explicit `--duration` override and record derived/override/applied minutes in `session.json`.
+- [ ] Extend test preparation to generate combination tests linked to two or three challenges, and validate them against the reference solutions.
+- [ ] Replace the single `TestRecord.challengeId` grouping with `ChallengeTestLink` attribution while keeping unique-test scoring.
+- [ ] Emit `private/plan/{assessment-plan,dependency-graph,coverage-matrix}.json` and a candidate-safe plan summary in `assessment-manifest.json` (`schemaVersion: 2`).
+- [ ] Report difficulty, budget, dependency structure, coverage matrix and `blocked` challenge status in `report.json` / `report.md`.
+- [ ] Keep v1 manifests readable as easy plans and document the upgrade path.
+
+**Design:** documented in `ARCHITECTURE.md` under *Difficulty-Aware Interconnected Assessment Engine* (data structures, many-to-many invariants, per-difficulty selection model, difficulty classification, time-budget formula, evaluation methodology, artifact and isolation changes). No application code, dependency or CLI flag has been changed for this milestone; the existing deterministic pipeline, AI systems, isolation guarantees and reports continue to behave exactly as they do at M10.
+
+**Testing (planned):** unit coverage for plan validation (rejects cycles, overlapping components, challenges without direct tests, duplicate `(challengeId, testId)` links, and edit-budget violations); selection fixtures for the three difficulty bands on small multi-module Python repositories; budget calculation boundaries (15-minute floor, 240-minute cap, override precedence); evaluation fixtures proving a shared test is executed and counted once, per-challenge attribution is non-additive, and combination tests pass only when every required challenge is fixed; regression runs of the existing M2–M10 suites unchanged; Windows, Linux and macOS CI parity for symlinked fixtures and path handling.
+
 ## Current Status
 
 | Milestone | Status |
@@ -240,5 +258,6 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M9C Candidate Assistant AI | complete |
 | M9D AI Guardrails, Context Isolation & Testing | complete |
 | M10 Final Integration, Reliability & npm Release | complete |
+| M11 Difficulty-Aware Interconnected Assessment Engine | design complete, implementation not started |
 
 Update this table at the end of each milestone.

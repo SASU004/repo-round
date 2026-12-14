@@ -401,6 +401,8 @@ export function createRunningSession(
     challengeCount: input.challengeCount,
     testing: input.testing,
     lastTestRun: null,
+    ...(input.difficulty ? { difficulty: input.difficulty } : {}),
+    ...(input.budget ? { budget: input.budget } : {}),
   };
 }
 

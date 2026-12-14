@@ -168,13 +168,16 @@ def prepare_file(root, output_root, file_path, targets):
     for target in targets:
         qualified_name = target["qualifiedName"]
         challenge_id = target["challengeId"]
+        # A challenge may own several components, so the duplicate check keys on
+        # the (challenge, function) pair rather than the challenge alone.
+        target_key = (challenge_id, qualified_name)
 
         try:
-            if challenge_id in target_challenges:
+            if target_key in target_challenges:
                 raise TransformError(
                     "duplicate-target", "Challenge target appears more than once."
                 )
-            target_challenges[challenge_id] = qualified_name
+            target_challenges[target_key] = qualified_name
 
             if qualified_name in selected:
                 raise TransformError(
@@ -250,6 +253,7 @@ def prepare_file(root, output_root, file_path, targets):
 
     edits = []
     changes = []
+    localized_expectations = {}
 
     for node, target in ordered:
         docstring = docstring_node(node)
@@ -263,6 +267,124 @@ def prepare_file(root, output_root, file_path, targets):
                     "challengeId": target["challengeId"],
                     "code": "unsafe-inline-body",
                     "message": "Could not determine the function body indentation.",
+                }
+            )
+            continue
+
+        mode = target.get("mode", "stub")
+        if mode not in ("stub", "localized"):
+            errors.append(
+                {
+                    "filePath": file_path,
+                    "qualifiedName": target["qualifiedName"],
+                    "challengeId": target["challengeId"],
+                    "code": "invalid-mode",
+                    "message": f'Unknown transform mode "{mode}"; expected "stub" or "localized".',
+                }
+            )
+            continue
+
+        if mode == "localized":
+            statements = list(node.body)
+            if docstring is not None:
+                statements = statements[1:]
+            if not statements:
+                errors.append(
+                    {
+                        "filePath": file_path,
+                        "qualifiedName": target["qualifiedName"],
+                        "challengeId": target["challengeId"],
+                        "code": "empty-body",
+                        "message": "A localized modification needs at least one body statement to replace.",
+                    }
+                )
+                continue
+
+            max_changed = target.get("maxChangedStatements")
+            if not isinstance(max_changed, int) or isinstance(max_changed, bool) or max_changed < 1:
+                max_changed = 1
+
+            region = target.get("region")
+            selected_region = []
+            if isinstance(region, dict):
+                region_start = region.get("startLine")
+                region_end = region.get("endLine")
+                if not isinstance(region_start, int) or not isinstance(region_end, int):
+                    errors.append(
+                        {
+                            "filePath": file_path,
+                            "qualifiedName": target["qualifiedName"],
+                            "challengeId": target["challengeId"],
+                            "code": "invalid-region",
+                            "message": "A localized region needs integer startLine and endLine values.",
+                        }
+                    )
+                    continue
+                for statement in statements:
+                    if statement.lineno < region_start or statement.lineno > region_end:
+                        if selected_region:
+                            break
+                        continue
+                    if statement.end_lineno > region_end:
+                        break
+                    selected_region.append(statement)
+                if not selected_region:
+                    errors.append(
+                        {
+                            "filePath": file_path,
+                            "qualifiedName": target["qualifiedName"],
+                            "challengeId": target["challengeId"],
+                            "code": "empty-region",
+                            "message": "The declared region does not contain any whole body statement.",
+                        }
+                    )
+                    continue
+            else:
+                window = min(max_changed, max(1, len(statements) - 1))
+                selected_region = statements[-window:]
+
+            if len(selected_region) > max_changed:
+                errors.append(
+                    {
+                        "filePath": file_path,
+                        "qualifiedName": target["qualifiedName"],
+                        "challengeId": target["challengeId"],
+                        "code": "edit-budget-exceeded",
+                        "message": (
+                            "The localized region contains "
+                            f"{len(selected_region)} statements but the edit budget allows {max_changed}."
+                        ),
+                    }
+                )
+                continue
+
+            replace_start = selected_region[0].lineno
+            replace_end = selected_region[-1].end_lineno
+            replacement = [
+                f'{indentation}raise NotImplementedError("Implement {target["qualifiedName"]} (localized modification)")'
+                + newline
+            ]
+            edits.append((replace_start, replace_end, replacement))
+
+            localized_expectations[target["qualifiedName"]] = {
+                "target": target,
+                "remaining": [
+                    ast.dump(statement, include_attributes=False)
+                    for statement in statements
+                    if statement not in selected_region
+                ],
+            }
+
+            changes.append(
+                {
+                    "challengeId": target["challengeId"],
+                    "qualifiedName": target["qualifiedName"],
+                    "sourceStartLine": node.lineno,
+                    "sourceEndLine": node.end_lineno,
+                    "mode": "localized",
+                    "regionStartLine": replace_start,
+                    "regionEndLine": replace_end,
+                    "referenceCode": "".join(lines[replace_start - 1 : replace_end]),
                 }
             )
             continue
@@ -284,6 +406,7 @@ def prepare_file(root, output_root, file_path, targets):
                 "qualifiedName": target["qualifiedName"],
                 "sourceStartLine": node.lineno,
                 "sourceEndLine": node.end_lineno,
+                "mode": "stub",
                 "referenceCode": reference_code(node, lines),
             }
         )
@@ -380,16 +503,50 @@ def prepare_file(root, output_root, file_path, targets):
         body = list(node.body)
         if docstring_node(node) is not None:
             body = body[1:]
-        if len(body) != 1 or not is_not_implemented_raise(body[0]):
-            return None, [
-                {
-                    "filePath": file_path,
-                    "qualifiedName": qualified_name,
-                    "challengeId": target["challengeId"],
-                    "code": "invalid-stub",
-                    "message": "Transformed function body is not a NotImplementedError stub.",
-                }
+
+        expectation = localized_expectations.get(qualified_name)
+        if expectation is None:
+            if len(body) != 1 or not is_not_implemented_raise(body[0]):
+                return None, [
+                    {
+                        "filePath": file_path,
+                        "qualifiedName": qualified_name,
+                        "challengeId": target["challengeId"],
+                        "code": "invalid-stub",
+                        "message": "Transformed function body is not a NotImplementedError stub.",
+                    }
+                ]
+        else:
+            raises = [
+                index
+                for index, statement in enumerate(body)
+                if is_not_implemented_raise(statement)
             ]
+            if len(raises) != 1:
+                return None, [
+                    {
+                        "filePath": file_path,
+                        "qualifiedName": qualified_name,
+                        "challengeId": target["challengeId"],
+                        "code": "invalid-stub",
+                        "message": "A localized modification must leave exactly one NotImplementedError raise in the body.",
+                    }
+                ]
+            remaining = [
+                ast.dump(statement, include_attributes=False)
+                for index, statement in enumerate(body)
+                if index != raises[0]
+            ]
+            if remaining != expectation["remaining"]:
+                return None, [
+                    {
+                        "filePath": file_path,
+                        "qualifiedName": qualified_name,
+                        "challengeId": target["challengeId"],
+                        "code": "unrelated-code-changed",
+                        "message": "A localized modification changed statements outside the declared region.",
+                    }
+                ]
 
         for change in changes:
             if change["challengeId"] == target["challengeId"]:

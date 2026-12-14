@@ -10,7 +10,14 @@ import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { FunctionInfo, RepositoryAnalysis, isTestFile } from "../analysis/index.js";
 import { buildAssignment } from "../assignment/index.js";
 import { AssignmentBuildResult } from "../assignment/types.js";
-import { selectChallenges } from "../selection/index.js";
+import { Candidate, selectChallenges } from "../selection/index.js";
+import {
+  buildCoverageMatrix,
+  buildTestLinks,
+  planTransformTargets,
+  validatePlan,
+  writePlanArtifacts,
+} from "../plan/index.js";
 import { prepareAssessmentTests } from "../testprep/index.js";
 import { TestPreparationResult } from "../testprep/types.js";
 import { TestSuggestionCase } from "../testprep/types.js";
@@ -86,23 +93,91 @@ export function generateAssessment(
   }
 
   const selected = selection.selectedCandidates;
-  if (selected.length === 0) {
+  const plan = options.plan;
+  if (plan) {
+    validatePlan(plan);
+  }
+  if (!plan && selected.length === 0) {
     throw new GenerationError(
       "no-challenges",
       `No eligible challenges were selected. ${selection.message}`.trim(),
     );
   }
+  if (plan && plan.challenges.length === 0) {
+    throw new GenerationError(
+      "no-challenges",
+      "The assessment plan contains no challenges.",
+    );
+  }
 
   const knownFunctions = new Set(analysis.functions.map(functionKey));
+  const ratedByKey = new Map<string, Candidate>();
+  for (const candidate of [
+    ...selection.rankedCandidates,
+    ...selection.candidates,
+  ]) {
+    const key = functionKey(candidate.function);
+    if (!ratedByKey.has(key)) {
+      ratedByKey.set(key, candidate);
+    }
+  }
+
+  interface PendingSource {
+    challengeId: string;
+    functionInfo: FunctionInfo;
+    primary: boolean;
+    componentIndex: number;
+  }
+
+  const sources: PendingSource[] = plan
+    ? plan.challenges.flatMap((challenge) =>
+        challenge.components.map((component, componentIndex) => {
+          if (challenge.components.length === 0) {
+            throw new GenerationError(
+              "invalid-selection",
+              `Plan challenge ${challenge.challengeId} has no components.`,
+            );
+          }
+          const matches = analysis.functions.filter(
+            (fn) =>
+              fn.filePath === component.filePath &&
+              fn.qualifiedName === component.qualifiedName,
+          );
+          const functionInfo = matches.find(
+            (fn) =>
+              fn.startLine === component.location.startLine &&
+              fn.endLine === component.location.endLine,
+          );
+          if (!functionInfo) {
+            throw new GenerationError(
+              "invalid-selection",
+              `Plan component ${component.componentId} does not match a function in this repository analysis.`,
+            );
+          }
+          return {
+            challengeId: challenge.challengeId,
+            functionInfo,
+            primary: componentIndex === 0,
+            componentIndex,
+          };
+        }),
+      )
+    : selected.map((candidate) => ({
+        challengeId: challengeIdFor(candidate.function),
+        functionInfo: candidate.function,
+        primary: true,
+        componentIndex: 0,
+      }));
+
   const seenFunctions = new Set<string>();
   const seenNames = new Set<string>();
-  const challengeIds = new Set<string>();
-  const prepared = selected.map((candidate) => {
-    const functionInfo = candidate.function;
+  const primarySeen = new Set<string>();
+  const prepared = sources.map(({ challengeId, functionInfo, primary, componentIndex }) => {
     const key = functionKey(functionInfo);
     const nameKey = `${functionInfo.filePath}\u0000${functionInfo.qualifiedName}`;
+    const candidate = ratedByKey.get(key);
 
-    if (!candidate.eligible || !knownFunctions.has(key)) {
+    if (!candidate || !candidate.eligible || !knownFunctions.has(key)) {
       throw new GenerationError(
         "invalid-selection",
         `Selected function ${functionInfo.qualifiedName} is not an eligible function from this analysis.`,
@@ -125,17 +200,20 @@ export function generateAssessment(
     seenFunctions.add(key);
     seenNames.add(nameKey);
 
-    const challengeId = challengeIdFor(functionInfo);
-    if (challengeIds.has(challengeId)) {
+    if (primary && primarySeen.has(challengeId)) {
       throw new GenerationError(
         "invalid-selection",
         `Challenge identifier collision for ${functionInfo.qualifiedName}.`,
       );
     }
-    challengeIds.add(challengeId);
+    if (primary) {
+      primarySeen.add(challengeId);
+    }
 
-    return { candidate, challengeId };
+    return { candidate, challengeId, functionInfo, primary, componentIndex };
   });
+
+  const primaryPrepared = prepared.filter((entry) => entry.primary);
 
   const repositoryRoot = resolve(analysis.root);
   const outputDirectory = resolve(
@@ -177,44 +255,62 @@ export function generateAssessment(
     const transforms = transformPythonSources(
       repositoryRoot,
       candidateWorkspace,
-      prepared.map(({ candidate, challengeId }) => ({
-        challengeId,
-        filePath: candidate.function.filePath,
-        qualifiedName: candidate.function.qualifiedName,
-        startLine: candidate.function.startLine,
-        endLine: candidate.function.endLine,
-      })),
+      plan
+        ? planTransformTargets(plan).map((target) => ({
+            challengeId: target.challengeId,
+            filePath: target.filePath,
+            qualifiedName: target.qualifiedName,
+            startLine: target.startLine,
+            endLine: target.endLine,
+            mode: target.mode,
+            maxChangedStatements: target.maxChangedStatements,
+          }))
+        : prepared.map(({ candidate, challengeId }) => ({
+            challengeId,
+            filePath: candidate.function.filePath,
+            qualifiedName: candidate.function.qualifiedName,
+            startLine: candidate.function.startLine,
+            endLine: candidate.function.endLine,
+          })),
       options.pythonPath,
     );
 
+    const changeKey = (challengeId: string, qualifiedName: string): string =>
+      `${challengeId}\u0000${qualifiedName}`;
     const changes = new Map<string, TransformChange>();
     for (const file of transforms.files) {
       for (const change of file.changes) {
-        if (changes.has(change.challengeId)) {
+        const key = changeKey(change.challengeId, change.qualifiedName);
+        if (changes.has(key)) {
           throw new GenerationError(
             "transform-failed",
-            `Source transformer returned duplicate changes for ${change.challengeId}.`,
+            `Source transformer returned duplicate changes for ${change.qualifiedName}.`,
           );
         }
-        changes.set(change.challengeId, change);
+        changes.set(key, change);
       }
     }
 
-    for (const { candidate, challengeId } of prepared) {
-      if (!changes.has(challengeId)) {
+    const primaryChanges = new Map<string, TransformChange>();
+    for (const { candidate, challengeId } of primaryPrepared) {
+      const change = changes.get(
+        changeKey(challengeId, candidate.function.qualifiedName),
+      );
+      if (!change) {
         throw new GenerationError(
           "transform-failed",
           `Source transformer did not report a change for ${candidate.function.qualifiedName}.`,
         );
       }
+      primaryChanges.set(challengeId, change);
     }
 
     const generatedAt = options.generatedAt?.trim() || new Date().toISOString();
     const assessmentId =
       options.assessmentId?.trim() || defaultAssessmentId(generatedAt);
 
-    const manifestInputs = prepared.map(({ candidate, challengeId }) => {
-      const change = changes.get(challengeId)!;
+    const manifestInputs = primaryPrepared.map(({ candidate, challengeId }) => {
+      const change = primaryChanges.get(challengeId)!;
       return {
         challengeId,
         candidate,
@@ -229,12 +325,12 @@ export function generateAssessment(
         candidateWorkspace,
         sessionDirectory: stagingDirectory,
         selectionConfig: selection.config,
-        challenges: prepared.map(({ candidate, challengeId }) => ({
+        challenges: primaryPrepared.map(({ candidate, challengeId }) => ({
           challengeId,
           candidate,
           candidateLocation: {
-            startLine: changes.get(challengeId)!.candidateStartLine,
-            endLine: changes.get(challengeId)!.candidateEndLine,
+            startLine: primaryChanges.get(challengeId)!.candidateStartLine,
+            endLine: primaryChanges.get(challengeId)!.candidateEndLine,
           },
         })),
         ai: options.assessmentAi?.generatedChallenges,
@@ -254,8 +350,21 @@ export function generateAssessment(
       stagingDirectory,
       assessmentId,
       generatedAt,
-      prepared.map(({ candidate, challengeId }) => {
-        const change = changes.get(challengeId)!;
+      primaryPrepared.map(({ candidate, challengeId }) => {
+        const change = primaryChanges.get(challengeId)!;
+        const planned = plan?.challenges.find(
+          (item) => item.challengeId === challengeId,
+        );
+        const referenceCode = planned
+          ? planned.components
+              .map(
+                (component) =>
+                  changes.get(changeKey(challengeId, component.qualifiedName))
+                    ?.referenceCode ?? "",
+              )
+              .filter((code) => code.length > 0)
+              .join("\n") || change.referenceCode
+          : change.referenceCode;
         return {
           challengeId,
           filePath: candidate.function.filePath,
@@ -268,7 +377,7 @@ export function generateAssessment(
             startLine: change.candidateStartLine,
             endLine: change.candidateEndLine,
           },
-          referenceCode: change.referenceCode,
+          referenceCode,
         };
       }),
     );
@@ -281,9 +390,17 @@ export function generateAssessment(
         sessionDirectory: stagingDirectory,
         assessmentId,
         generatedAt,
-        challenges: prepared.map(({ candidate, challengeId }) => ({
+        challenges: primaryPrepared.map(({ candidate, challengeId }) => ({
           challengeId,
           function: candidate.function,
+          components: prepared
+            .filter((entry) => entry.challengeId === challengeId)
+            .map((entry) => entry.functionInfo),
+          combination:
+            plan?.dependencies.some(
+              (edge) =>
+                edge.required && edge.fromChallengeId === challengeId,
+            ) ?? false,
         })),
         testing: assignment.testing,
         descriptions: assignment.descriptions,
@@ -299,6 +416,52 @@ export function generateAssessment(
       );
     }
 
+    let publishedPlan = plan;
+    let planArtifacts: AssessmentGenerationResult["planArtifacts"];
+    if (plan) {
+      const linked = buildTestLinks({
+        records: testPreparation.report.tests,
+        dependencies: plan.dependencies,
+        challengeIds: plan.challenges.map(
+          (challenge) => challenge.challengeId,
+        ),
+      });
+      const coverage = buildCoverageMatrix({
+        challenges: plan.challenges.map((challenge) => ({
+          challengeId: challenge.challengeId,
+          title: challenge.title,
+        })),
+        tests: linked.tests,
+        links: linked.links,
+      });
+      publishedPlan = {
+        ...plan,
+        assessmentId,
+        generatedAt,
+        tests: linked.tests,
+        links: linked.links,
+        warnings: [
+          ...plan.warnings,
+          ...coverage.challengesWithoutDirectTests.map(
+            (challengeId) =>
+              `Challenge ${challengeId} has no direct required test in this repository.`,
+          ),
+          ...(linked.unmappedTestIds.length > 0
+            ? [
+                `${linked.unmappedTestIds.length} test(s) could not be attributed to a challenge and are not linked.`,
+              ]
+            : []),
+          ...(coverage.combinationTestCount === 0 && plan.dependencies.some((edge) => edge.required)
+            ? [
+                "No combination test links two challenges, so interaction coverage rests on transitive calls only.",
+              ]
+            : []),
+        ],
+      };
+      validatePlan(publishedPlan);
+      planArtifacts = writePlanArtifacts(privateDirectory, publishedPlan);
+    }
+
     const manifest = buildAssessmentManifest(
       analysis,
       assessmentId,
@@ -311,6 +474,7 @@ export function generateAssessment(
         descriptions: assignment.descriptions,
         testGeneration: testPreparation.metadata,
         assessmentAi: options.assessmentAi?.summary,
+        ...(publishedPlan ? { plan: publishedPlan } : {}),
       },
     );
 
@@ -347,10 +511,12 @@ export function generateAssessment(
         "README.md",
       ),
       testGenerationReportPath: finalPath(testPreparation.reportPath),
+      ...(publishedPlan ? { plan: publishedPlan } : {}),
+      ...(planArtifacts ? { planArtifacts } : {}),
       manifest,
       referenceManifest: references.manifest,
       testGeneration: testPreparation.metadata,
-      challenges: prepared.map(({ candidate, challengeId }, index) => ({
+      challenges: primaryPrepared.map(({ candidate, challengeId }, index) => ({
         challengeId,
         candidate,
         manifest: manifest.challenges[index],

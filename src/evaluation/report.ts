@@ -155,6 +155,8 @@ function statusLabel(status: ChallengeEvaluation["status"]): string {
       return "Partially completed";
     case "failed":
       return "Not passing";
+    case "blocked":
+      return "Blocked by prerequisite";
     default:
       return "No applicable tests";
   }
@@ -207,6 +209,7 @@ export function renderEvaluationMarkdown(report: EvaluationReport): string {
   lines.push(`| Challenges completed | ${report.summary.completedChallenges} |`);
   lines.push(`| Challenges partially completed | ${report.summary.partialChallenges} |`);
   lines.push(`| Challenges without tests | ${report.summary.challengesWithoutTests} |`);
+  lines.push(`| Challenges blocked by prerequisites | ${report.summary.blockedChallenges} |`);
   lines.push(`| Tests counted | ${report.summary.totalTests} |`);
   lines.push(`| Tests passed | ${report.summary.passedTests} |`);
   lines.push(`| Tests failed | ${report.summary.failedTests} |`);
@@ -219,6 +222,32 @@ export function renderEvaluationMarkdown(report: EvaluationReport): string {
       "This report measures test outcomes only, not subjective code quality.",
   );
   lines.push("");
+  if (report.plan) {
+    lines.push("## Assessment plan");
+    lines.push("");
+    lines.push(`- Difficulty: ${report.plan.difficulty}`);
+    lines.push(
+      `- Budget: ${report.plan.budget.appliedMinutes} minute(s) (${
+        report.plan.budget.cappedBy === "override"
+          ? "explicit duration override"
+          : "derived from difficulty"
+      })`,
+    );
+    lines.push(`- Plan ID: \`${report.plan.planId}\``);
+    lines.push("");
+    lines.push("| Challenge | File | Prerequisites | Edit budget |");
+    lines.push("|---|---|---|---|");
+    for (const challenge of report.plan.challenges) {
+      lines.push(
+        `| \`${challenge.title}\` | \`${challenge.filePath}\` | ${
+          challenge.prerequisites.length > 0
+            ? challenge.prerequisites.map((id) => `\`${id}\``).join(", ")
+            : "none"
+        } | ${challenge.editBudget.maxChangedStatements} statement(s), ${challenge.editBudget.maxFiles} file(s) |`,
+      );
+    }
+    lines.push("");
+  }
 
   lines.push("## Challenges");
   lines.push("");

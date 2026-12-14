@@ -222,23 +222,32 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `npm test` passes **165 tests, 162 passed, 0 failed, 3 platform-specific tests skipped on Windows**. `npm pack --dry-run` reports 83 files (86.2 kB tarball) containing only `dist/src`, `python`, `README.md`, `LICENSE` and package metadata; compiled tests and fixtures are excluded. The tarball was installed into a temporary prefix and the exposed binary was smoke-tested on Windows for `--version`, `--help`, `start`, `status`, `test`, `submit` and `report`. `git diff --check` is clean and the M9D adversarial suite runs within the full suite. Linux and macOS are covered by the CI matrix but were not executed locally. Live provider calls, publishing and npm account operations were not performed; `npm view repo-round` returned E404 (name available) at preparation time.
 
-## M11 — Difficulty-Aware Interconnected Assessment Engine (design complete, implementation not started)
+## M11 - Difficulty-Aware Interconnected Assessment Engine (implemented; partial items noted)
 
-- [ ] Add plan data structures (`AssessmentPlan`, `ChallengeDefinition`, `ChallengeComponent`, `ChallengeDependency`, `TestDefinition`, `ChallengeTestLink`, `DifficultyProfile`, `AssessmentBudget`, `ScoringPolicy`) and their validators.
-- [ ] Extend selection from fixed-size top-N ranking to seeded growth that builds easy, medium and hard plans with explicit dependency edges.
-- [ ] Relax `maxPerFile` per difficulty and allow one challenge to own several components across files.
-- [ ] Implement static dependency inference (call edges, shared symbols, parameter threading, test co-occurrence, import adjacency) with evidence and a `verified`/`unverified` marker.
-- [ ] Implement difficulty classification and reject or regenerate plans whose measured difficulty does not match the request or that exceed the edit budget.
-- [ ] Implement the derived time-budget formula with an explicit `--duration` override and record derived/override/applied minutes in `session.json`.
-- [ ] Extend test preparation to generate combination tests linked to two or three challenges, and validate them against the reference solutions.
-- [ ] Replace the single `TestRecord.challengeId` grouping with `ChallengeTestLink` attribution while keeping unique-test scoring.
-- [ ] Emit `private/plan/{assessment-plan,dependency-graph,coverage-matrix}.json` and a candidate-safe plan summary in `assessment-manifest.json` (`schemaVersion: 2`).
-- [ ] Report difficulty, budget, dependency structure, coverage matrix and `blocked` challenge status in `report.json` / `report.md`.
-- [ ] Keep v1 manifests readable as easy plans and document the upgrade path.
+- [x] Add plan data structures (`AssessmentPlan`, `ChallengeDefinition`, `ChallengeComponent`, `ChallengeDependency`, `TestDefinition`, `ChallengeTestLink`, `DifficultyProfile`, `AssessmentBudget`, `ScoringPolicy`) and their validators.
+- [x] Extend selection from fixed-size top-N ranking to seeded growth that builds easy, medium and hard plans with explicit dependency edges.
+- [x] Relax `maxPerFile` per difficulty and allow one challenge to own several components across files. *(M11D: medium and hard plans group related functions as extra components up to the per-challenge component and file limits; easy stays single-component.)*
+- [x] Implement static dependency inference (call edges, shared symbols, parameter threading, test co-occurrence, import adjacency) with evidence and a `verified`/`unverified` marker. *(Direct calls are `required`/`static`; parameter propagation is recorded as extra call-edge evidence; shared symbols, imports and test co-occurrence are optional/`unverified`.)*
+- [x] Implement difficulty classification and reject or regenerate plans whose measured difficulty does not match the request or that exceed the edit budget.
+- [x] Implement the derived time-budget formula with an explicit `--duration` override and record derived/override/applied minutes in `session.json`.
+- [x] Extend test preparation to generate combination tests linked to two or three challenges, and validate them against the reference solutions. *(M11D: every component of a multi-component challenge gets its own generated test module with unique IDs; dependent challenges emit combination tests and extra components emit integration tests; all are validated against the reference when validation is enabled.)*
+- [x] Replace the single `TestRecord.challengeId` grouping with `ChallengeTestLink` attribution while keeping unique-test scoring.
+- [x] Emit `private/plan/{assessment-plan,dependency-graph,coverage-matrix}.json` and a candidate-safe plan summary in `assessment-manifest.json` (`schemaVersion: 2`).
+- [x] Report difficulty, budget, dependency structure, coverage matrix and `blocked` challenge status in `report.json` / `report.md`.
+- [x] Keep v1 manifests readable as easy plans and document the upgrade path.
 
-**Design:** documented in `ARCHITECTURE.md` under *Difficulty-Aware Interconnected Assessment Engine* (data structures, many-to-many invariants, per-difficulty selection model, difficulty classification, time-budget formula, evaluation methodology, artifact and isolation changes). No application code, dependency or CLI flag has been changed for this milestone; the existing deterministic pipeline, AI systems, isolation guarantees and reports continue to behave exactly as they do at M10.
+**Design:** documented in `ARCHITECTURE.md` under *Difficulty-Aware Interconnected Assessment Engine* (data structures, many-to-many invariants, per-difficulty selection model, difficulty classification, time-budget formula, evaluation methodology, artifact and isolation changes). The engine lives in `src/plan/` and is opt-in through `--difficulty`; without `--difficulty` the existing selection and generation paths are unchanged. `python/source_transformer.py` adds a `localized` edit mode. Existing commands, provider integrations, AI functionality and isolation guarantees are preserved.
 
-**Testing (planned):** unit coverage for plan validation (rejects cycles, overlapping components, challenges without direct tests, duplicate `(challengeId, testId)` links, and edit-budget violations); selection fixtures for the three difficulty bands on small multi-module Python repositories; budget calculation boundaries (15-minute floor, 240-minute cap, override precedence); evaluation fixtures proving a shared test is executed and counted once, per-challenge attribution is non-additive, and combination tests pass only when every required challenge is fixed; regression runs of the existing M2–M10 suites unchanged; Windows, Linux and macOS CI parity for symlinked fixtures and path handling.
+**Testing:** `tests/m11-plan.test.ts` covers baseline effort config, easy/medium/hard plan shapes, localized targets, unreachable-difficulty rejection, budget derivation and interaction cost, override precedence, over-budget rejection, count validation, test links/coverage matrix and candidate-safe summaries. `tests/m11-verification.test.ts` adds deterministic end-to-end fixtures with four challenges and eight validated doctests in EASY, MEDIUM and HARD modes: independent challenges, paired caller→callee challenges, and a hard hub with three prerequisites. It verifies localized reference restoration in one shared candidate workspace, multiple tests per challenge, tests requiring multiple fixes, cross-challenge effects, regressions, blocked prerequisites, preserved workspace edits, direct-test completion status, shared-test scoring exactly once, contributing-test attribution, budget rejection/override, insufficient candidates and report output. `npm test` passes **181 tests, 178 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean. Linux/macOS CI parity is covered by the matrix but was not executed locally.
+
+## M11D - Multi-Component Ownership, Extended Dependencies & Combination Tests
+
+- [x] Allow one challenge to own several related functions (`src/plan/select.ts`): medium and hard plans attach related unselected candidates through the call/adjacency graph up to `maxComponentsPerChallenge` and `maxFilesPerChallenge`; easy plans stay single-component. Challenge IDs remain derived from the primary function, so existing plans, manifests and reports stay compatible. Every component carries its own `componentId`, and no function is owned twice.
+- [x] Extend static dependency inference (`src/plan/dependencies.ts`): direct calls now record parameter-propagation evidence (same-named parameters forwarded by the caller); import relationships (`import-relationship`) and test co-occurrence (`test-co-occurrence`) add optional, `unverified` edges from `RepositoryAnalysis.imports` and test-file functions. Only direct calls produce `required` edges.
+- [x] Multi-component generation and combination tests (`src/generation/generate.ts`, `src/testprep/generate.ts`, `python/source_transformer.py`): the source transformer accepts several components per challenge; every component is stubbed in the candidate workspace; each component yields its own generated test module. Primary components keep `generated:<challenge>:<n>` test IDs, extra components use `generated:<challenge>:c<n>:<m>`. Challenges with required prerequisites emit combination tests; extra components emit integration tests. All remain doctest-derived, reference-validated when enabled, uniquely identified and scored once.
+- [x] `tests/m11d.test.ts` fixtures cover multi-component ownership with no duplicate ownership, easy-vs-hard interconnectivity, parameter propagation, import and test-co-occurrence dependencies, combination tests needing two-or-more fixes, cross-challenge regression, unique test IDs/totals, reference validation and original repository preservation.
+
+**Testing:** `npm test` passes **184 tests, 181 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean. Linux/macOS CI parity is covered by the matrix but was not executed locally. Known limitation: combination tests are still derived from each component's own explicit doctest examples; no synthetic assertion merging or LLM-authored combination test bodies were added.
 
 ## Current Status
 
@@ -258,6 +267,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M9C Candidate Assistant AI | complete |
 | M9D AI Guardrails, Context Isolation & Testing | complete |
 | M10 Final Integration, Reliability & npm Release | complete |
-| M11 Difficulty-Aware Interconnected Assessment Engine | design complete, implementation not started |
+| M11 Difficulty-Aware Interconnected Assessment Engine | implemented (`src/plan/`, `--difficulty`) |
+| M11D Multi-Component Ownership, Extended Dependencies & Combination Tests | complete (`tests/m11d.test.ts`) |
 
 Update this table at the end of each milestone.

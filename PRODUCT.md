@@ -84,12 +84,14 @@ descriptions, instructions and test candidates.
 - Planned AI framework work includes Node.js 22+ and ESM compatibility review; the current
   CommonJS CLI remains the implemented baseline until that migration is completed.
 
-## Difficulty-Aware Interconnected Assessments (planned)
+## Difficulty-Aware Interconnected Assessments
 
-Repo Round is moving from "four independent stubbed functions" to one **Difficulty-Aware
-Interconnected Assessment Engine**. The engine is documented in `ARCHITECTURE.md`; it is not
-implemented yet. Existing functionality (analysis, selection, generation, test preparation,
-sessions, execution, reporting) stays as it is until the milestone that builds it begins.
+Repo Round has moved from "four independent stubbed functions" to one **Difficulty-Aware
+Interconnected Assessment Engine**, implemented in `src/plan/` and enabled with
+`repo-round start --difficulty <easy|medium|hard>`. Without `--difficulty` the earlier
+deterministic selection and generation paths are unchanged, so existing assessments behave exactly
+as before. Some calibration and generation items remain partial and are listed in
+`DEVELOPMENT_PLAN.md`.
 
 The product change is about *what a challenge is*:
 

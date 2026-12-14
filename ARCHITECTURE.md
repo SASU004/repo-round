@@ -185,6 +185,13 @@ of the CLI.
    unittest modules using Python's standard `doctest` runner, and each expected result
    records its docstring evidence. Challenges without reliable examples are reported as
    coverage gaps instead of receiving invented assertions.
+   Every component of a multi-component challenge gets its own test module and its own
+   test IDs (`generated:<challenge>:<n>` for the primary function, `generated:<challenge>:c<n>:<m>`
+   for the extra components), so a shared challenge ID never collides. Tests of an extra
+   component are labelled integration tests; tests of a challenge with required prerequisites
+   are labelled combination tests. Both are ordinary doctest-executed tests: they run against
+   the candidate workspace, are validated against the reference implementation when
+   validation is enabled, and are scored once by unique `testId`.
 3. **Separation** — candidate-visible generated tests are written to
    `candidate-workspace/tests/generated/`; matching private copies and a private manifest
    are written under `private/assessment-tests/`. Existing tests keep their original paths.
@@ -406,19 +413,29 @@ which functions are *candidates*; the engine then assembles them into a plan.
      hard   -> build a chain or small DAG of 2-3 challenges across >= 2 files;
                at least one combination test requiring 2-3 challenges; add
                regression tests for the broader flow.
-4. Infer dependency edges (below), drop edges that cannot be justified, and reject the
-   plan if the requested difficulty is no longer achievable.
-5. Link tests: direct tests per challenge, combination tests per edge group, regression
+4. Attach related functions as extra components for medium and hard plans, up to the
+   per-challenge component and file limits. A challenge keeps the identifier of its primary
+   function, and no function is owned by two challenges.
+5. Infer dependency edges (below) and reject the plan if the requested difficulty is no longer
+   achievable. A cycle is a planning error, never a candidate puzzle.
+6. Link tests: direct tests per challenge, combination tests per required edge group, regression
    tests for shared contracts.
-6. Classify difficulty, compute the budget, and verify edit budgets and the changed-share cap.
+7. Classify difficulty, compute the budget, and verify edit budgets and the changed-share cap.
 ```
 
-Dependency inference is static and heuristic. Signals, strongest first: an existing call edge in
-the analysed call graph; a shared symbol (module constant, class attribute, injected parameter);
-parameter threading (one function's output is another's input); test co-occurrence (the same test
-case exercises both); import adjacency across modules. Each edge records the signal that produced
-it and is marked `verification: "unverified"` when the signal is indirect (dynamic dispatch,
-duck typing, monkeypatching). Unverified edges are never `required`.
+Dependency inference is static and heuristic. Signals, strongest first:
+
+| Signal | Edge kind | Required |
+| --- | --- | --- |
+| Direct call between selected functions | `sequential-prerequisite` (same file) / `cross-module` | yes, `static` |
+| Parameter propagation on that call (caller forwards same-named parameters) | evidence on the call edge | yes, `static` |
+| Shared external symbol across files | `shared-contract` | no, `unverified` |
+| Import of the other challenge's module | `import-relationship` | no, `unverified` |
+| Two challenges exercised by one existing test | `test-co-occurrence` | no, `unverified` |
+
+Only direct calls are `required`, so an inferred interaction never blocks completion on its own.
+The plan keeps exactly one edge per ordered challenge pair; a required edge always wins and the
+edge with more evidence replaces a weaker duplicate.
 
 Config changes implied by the model: `maxPerFile` relaxes from `1` to a difficulty-dependent value
 (1 easy, 2 medium, 3 hard) and `count` becomes a range (`minChallenges`/`maxChallenges`) rather
@@ -445,21 +462,22 @@ Hard is additionally constrained: at least two files touched, at least one test 
 `required` challenge links, and no single challenge above its edit budget. Easy is additionally
 constrained: no dependency edges and no combination tests. A plan that cannot satisfy the band is
 rejected with the reason (`difficulty-unreachable`, `edit-budget-exceeded`,
-`insufficient-combination-coverage`) and regenerated up to a small attempt cap; repeated failure
-falls back to the nearest achievable band and says so in the plan warnings.
+`insufficient-combination-coverage`) rather than downgraded. The implemented selector rejects an
+unreachable band (`difficulty-unreachable`) instead of silently relabelling it; a plan that measures
+*harder* than requested is kept and reported as a warning.
 
 ### Time-budget formula
 
 Duration is derived, not guessed. `--duration` remains an explicit override and wins outright.
 
 ```text
-base          = easy 20 | medium 40 | hard 70          (minutes)
-edits         = 5  * totalComponents
-dependencies  = 6  * requiredDependencyEdges
-combinations  = 8  * combinationTests
-interaction   = 4  * expectedDebugCycles + 2 * assistantTurns
+base          = (easy 10 | medium 20 | hard 30) * challengeCount   (minutes)
+edits         = 2  * (totalComponents - challengeCount)
+dependencies  = 3  * requiredDependencyEdges
+combinations  = 5  * combinationTests
+interaction   = interactionFactor * (4 * expectedDebugCycles + 2 * assistantTurns)
 raw           = base + edits + dependencies + combinations + interaction
-derived       = clamp(roundToFive(raw), 15, 240)
+derived       = clamp(roundToFive(raw), 10, 240)
 applied       = overrideMinutes ?? derived
 ```
 
@@ -999,10 +1017,11 @@ unaffected.
 12. Difficulty-band calibration: the feature weights (25/15/15/20/15/10) and band thresholds
     (under 35 easy, 35-64 medium, 65 and above hard) are provisional and must be measured
     against real repositories before they are treated as stable.
-13. Time-budget calibration: the base minutes (20/40/70) and coefficients (5 per component,
-    6 per required dependency edge, 8 per combination test, 4 per debug cycle, 2 per assistant
-    turn) are estimates. They need empirical tuning, and it is still open whether assistant
-    turns should consume budget at all or only reduce the interaction allowance.
+13. Time-budget calibration: the baseline minutes (easy 10 / medium 20 / hard 30 per challenge) and
+    coefficients (2 per additional component, 3 per required dependency edge, 5 per combination
+    test, 4 per debug cycle, 2 per assistant turn) are estimates. They need empirical tuning, and
+    it is still open whether assistant turns should consume budget at all or only reduce the
+    interaction allowance.
 14. Dependency-inference precision for dynamic Python: duck typing, monkeypatching, decorators,
     plugin registries and string-based dispatch can hide real edges and invent false ones.
     How aggressively `unverified` edges should influence selection and difficulty is unresolved.

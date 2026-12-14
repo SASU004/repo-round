@@ -1,12 +1,18 @@
 import { DetectedTestFramework } from "../assignment/types.js";
 import { AssessmentManifest } from "../generation/index.js";
+import type { CandidatePlanSummary } from "../plan/artifacts.js";
 import { TestRecord } from "../testprep/index.js";
 
 export type ChallengeCompletionStatus =
   | "completed"
   | "partial"
   | "failed"
-  | "no-tests";
+  | "no-tests"
+  /**
+   * The challenge's own tests may pass, but a required prerequisite challenge is
+   * not complete, so the dependent change cannot be considered done yet.
+   */
+  | "blocked";
 
 export type IndividualTestStatus =
   | "passed"
@@ -56,6 +62,8 @@ export interface EvaluationSummary {
   partialChallenges: number;
   failedChallenges: number;
   challengesWithoutTests: number;
+  /** Challenges whose required prerequisites are not complete. */
+  blockedChallenges: number;
   totalTests: number;
   passedTests: number;
   failedTests: number;
@@ -120,6 +128,14 @@ export interface EvaluationReport {
   challenges: ChallengeEvaluation[];
   executionErrors: EvaluationExecutionError[];
   limitations: string[];
+  /** Candidate-safe plan summary for plan-driven assessments. */
+  plan?: CandidatePlanSummary;
+  /** Unique tests, counted once even when several challenges share them. */
+  uniqueTests?: {
+    totalTests: number;
+    passedTests: number;
+    failedTests: number;
+  };
 }
 
 export interface EvaluationCore {

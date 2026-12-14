@@ -29,6 +29,8 @@ import {
   submitAndEvaluate,
 } from "../evaluation/index.js";
 import type { AssessmentAiGenerator } from "../ai/assessment/index.js";
+import { isDifficultyLevel } from "../plan/index.js";
+import type { DifficultyLevel } from "../plan/index.js";
 
 export interface Command {
   name: string;
@@ -40,7 +42,8 @@ export const COMMANDS: Command[] = [
   {
     name: "start",
     description: "Analyse the current repository and start a timed assessment.",
-    summary: "repo-round start [--duration <minutes>]",
+    summary:
+      "repo-round start [--duration <minutes>] [--difficulty <easy|medium|hard>] [--challenges <count>]",
   },
   {
     name: "chat",
@@ -132,7 +135,11 @@ Commands:
 ${commands}
 
 Options:
-  --duration <minutes>  Assessment length for start (default: 60).
+  --duration <minutes>  Assessment length for start (default: 60, or the
+                        difficulty-derived budget when --difficulty is set).
+  --difficulty <level>  easy, medium or hard. Builds a difficulty-aware,
+                        interconnected plan with localized edits.
+  --challenges <count>  Challenge count for the plan (requires --difficulty).
   --ai                  Enable AI enrichment for start and consent to sending
                         repository-derived context to the cloud provider;
                         grants the same consent for chat.
@@ -147,7 +154,7 @@ Run "repo-round <command> --help" for command-specific usage.
 function commandHelp(command: Command): string {
   const options =
     command.name === "start"
-      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60).\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
+      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60, or the\n                        difficulty-derived budget).\n  --difficulty <level>  easy, medium or hard. Builds a difficulty-aware,\n                        interconnected plan with localized edits.\n  --challenges <count>  Challenge count for the plan (requires --difficulty).\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
       : command.name === "chat"
         ? "\nUsage:\n  repo-round chat [--ai]\n\nOptions:\n  --ai  Consent to sending candidate context to a cloud provider.\n"
         : command.name === "test" || command.name === "submit"
@@ -190,11 +197,15 @@ function optionValue(
   return { value, nextIndex: index + 2 };
 }
 
-function parseDuration(args: string[]): {
+function parseStart(args: string[]): {
   duration: number | undefined;
+  difficulty: DifficultyLevel | undefined;
+  challenges: number | undefined;
   ai: boolean;
 } {
   let duration: number | undefined;
+  let difficulty: DifficultyLevel | undefined;
+  let challenges: number | undefined;
   let ai = false;
   for (let index = 0; index < args.length; ) {
     const argument = args[index];
@@ -212,9 +223,32 @@ function parseDuration(args: string[]): {
       index = parsed.nextIndex;
       continue;
     }
+    if (argument === "--difficulty" || argument.startsWith("--difficulty=")) {
+      const parsed = optionValue(args, index, "--difficulty");
+      const value = parsed.value.trim().toLowerCase();
+      if (!isDifficultyLevel(value)) {
+        throw new CliUsageError(
+          `--difficulty must be one of: easy, medium, hard (received "${parsed.value}").`,
+        );
+      }
+      difficulty = value;
+      index = parsed.nextIndex;
+      continue;
+    }
+    if (argument === "--challenges" || argument.startsWith("--challenges=")) {
+      const parsed = optionValue(args, index, "--challenges");
+      challenges = parsePositiveInteger(parsed.value, "--challenges");
+      index = parsed.nextIndex;
+      continue;
+    }
     throw new CliUsageError(`Unknown option for start: ${argument}`);
   }
-  return { duration, ai };
+  if (challenges !== undefined && difficulty === undefined) {
+    throw new CliUsageError(
+      "--challenges requires --difficulty so the count can be budgeted.",
+    );
+  }
+  return { duration, difficulty, challenges, ai };
 }
 
 function parseTimeout(
@@ -259,7 +293,7 @@ function formatStart(result: StartAssessmentResult): string {
 Assessment: ${session.assessmentId}
 State: Running
 Duration: ${session.durationMinutes} minute(s)
-Started: ${session.startedAt}
+${session.difficulty ? `Difficulty: ${session.difficulty}\n` : ""}${session.budget ? `Budget: ${session.budget.cappedBy === "override" ? "duration override" : "derived from difficulty"}\n` : ""}Started: ${session.startedAt}
 Deadline: ${session.deadline}
 Remaining: ${remaining}
 Challenges: ${session.challengeCount}
@@ -336,9 +370,9 @@ export function runCli(
   const args = argv.slice(1);
   try {
     if (command.name === "start") {
-      let parsedDuration: { duration: number | undefined; ai: boolean };
+      let parsedDuration: ReturnType<typeof parseStart>;
       try {
-        parsedDuration = parseDuration(args);
+        parsedDuration = parseStart(args);
       } catch (error) {
         if (error instanceof CliUsageError && error.message === "help") {
           write(commandHelp(command));
@@ -349,6 +383,8 @@ export function runCli(
       const result = startAssessment({
         cwd,
         durationMinutes: parsedDuration.duration,
+        difficulty: parsedDuration.difficulty,
+        challengeCount: parsedDuration.challenges,
         now,
         ai: {
           enabled: parsedDuration.ai,

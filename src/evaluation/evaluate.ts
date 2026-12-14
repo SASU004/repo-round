@@ -238,15 +238,52 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
   );
 
   const allTests = testReport?.tests ?? [];
-  const testsByChallenge = new Map<string, TestRecord[]>();
-  for (const record of allTests) {
-    if (!record.challengeId) {
+  // Plan-driven assessments expose many-to-many challenge↔test attribution in
+  // the candidate-safe plan summary. A combination test is linked as
+  // `contributing` to the prerequisites it needs, so it is attributed to each
+  // linked challenge while still being executed and counted once.
+  const linkedChallengesByTest = new Map<string, string[]>();
+  for (const link of manifest.plan?.testLinks ?? []) {
+    const list = linkedChallengesByTest.get(link.testId) ?? [];
+    if (!list.includes(link.challengeId)) {
+      list.push(link.challengeId);
+    }
+    linkedChallengesByTest.set(link.testId, list);
+  }
+  const directTestIdsByChallenge = new Map<string, Set<string>>();
+  for (const link of manifest.plan?.testLinks ?? []) {
+    if (link.relation !== "direct") {
       continue;
     }
-    const list = testsByChallenge.get(record.challengeId) ?? [];
-    list.push(record);
-    testsByChallenge.set(record.challengeId, list);
+    const ids = directTestIdsByChallenge.get(link.challengeId) ?? new Set<string>();
+    ids.add(link.testId);
+    directTestIdsByChallenge.set(link.challengeId, ids);
   }
+  const testsByChallenge = new Map<string, TestRecord[]>();
+  for (const record of allTests) {
+    const ids =
+      record.challengeIds && record.challengeIds.length > 0
+        ? record.challengeIds
+        : linkedChallengesByTest.get(record.testId)?.length
+          ? linkedChallengesByTest.get(record.testId)!
+          : record.challengeId
+            ? [record.challengeId]
+            : [];
+    for (const challengeId of new Set(ids)) {
+      const list = testsByChallenge.get(challengeId) ?? [];
+      list.push(record);
+      testsByChallenge.set(challengeId, list);
+    }
+  }
+
+  // A shared test is executed once. Track its outcome by test id so summary
+  // totals count unique tests instead of per-challenge attribution.
+  const uniqueOutcomes = new Map<string, IndividualTestStatus>();
+  const recordOutcome = (testId: string, status: IndividualTestStatus): void => {
+    if (!uniqueOutcomes.has(testId)) {
+      uniqueOutcomes.set(testId, status);
+    }
+  };
 
   const challenges: ChallengeEvaluation[] = manifest.challenges.map((challenge) => {
     const records = testsByChallenge.get(challenge.challengeId) ?? [];
@@ -278,10 +315,9 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
     breakdown.privateAssessment.available = generatedRecords.length;
 
     for (const record of existingRecords) {
-      addStatus(
-        breakdown.existing,
-        execution.existing.get(record.testId)?.status ?? "skipped",
-      );
+      const status = execution.existing.get(record.testId)?.status ?? "skipped";
+      addStatus(breakdown.existing, status);
+      recordOutcome(record.testId, status);
     }
 
     let generatedExecuted = true;
@@ -289,8 +325,9 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
       const fileExecution = execution.generated.get(file);
       if (!fileExecution) {
         generatedExecuted = false;
-        for (const _record of fileRecords) {
+        for (const record of fileRecords) {
           addStatus(breakdown.privateAssessment, "error");
+          recordOutcome(record.testId, "error");
         }
         executionErrors.push({
           challengeId: challenge.challengeId,
@@ -303,10 +340,10 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
         generatedExecuted = false;
       }
       for (const record of fileRecords) {
-        addStatus(
-          breakdown.privateAssessment,
-          fileExecution.outcomes.get(generatedCaseNumber(record)) ?? "error",
-        );
+        const status =
+          fileExecution.outcomes.get(generatedCaseNumber(record)) ?? "error";
+        addStatus(breakdown.privateAssessment, status);
+        recordOutcome(record.testId, status);
       }
     }
 
@@ -330,13 +367,28 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
     const candidateFile = join(paths.candidateWorkspace, ...challenge.filePath.split("/"));
     const candidateFileExists = existsSync(candidateFile);
 
+    // A challenge is complete when its direct tests pass. Tests that only
+    // contribute to this challenge (for example a dependent challenge's
+    // combination tests) still shape attribution and unique totals, but they
+    // cannot make a prerequisite look incomplete once its own contract holds.
+    const directTestIds = directTestIdsByChallenge.get(challenge.challengeId);
+    const hasDirectLinks = Boolean(directTestIds && directTestIds.size > 0);
+    const directRecords = hasDirectLinks
+      ? records.filter((record) => directTestIds!.has(record.testId))
+      : records;
+    const completionTotal = hasDirectLinks ? directRecords.length : totalTests;
+    const completionPassed = hasDirectLinks
+      ? directRecords.filter((record) => uniqueOutcomes.get(record.testId) === "passed")
+          .length
+      : passedTests;
+
     const challengeEvaluation: ChallengeEvaluation = {
       challengeId: challenge.challengeId,
       filePath: challenge.filePath,
       qualifiedName: challenge.qualifiedName,
       functionName: challenge.functionName,
       parentClass: challenge.parentClass,
-      status: completionStatus(totalTests, passedTests),
+      status: completionStatus(completionTotal, completionPassed),
       totalTests,
       passedTests,
       failedTests,
@@ -364,15 +416,79 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
     return challengeEvaluation;
   });
 
-  const totalTests = challenges.reduce((sum, item) => sum + item.totalTests, 0);
-  const passedTests = challenges.reduce((sum, item) => sum + item.passedTests, 0);
-  const failedTests = challenges.reduce((sum, item) => sum + item.failedTests, 0);
-  const executionErrorCount = challenges.reduce(
-    (sum, item) => sum + item.executionErrors,
-    0,
+  // A dependent challenge can only be complete when the prerequisites it builds
+  // on are complete. This uses the plan's required edges, so interaction order
+  // affects the reported status without changing per-test scoring.
+  const prerequisitesByChallenge = new Map<string, string[]>();
+  for (const edge of manifest.plan?.dependencies ?? []) {
+    if (!edge.required) {
+      continue;
+    }
+    const list = prerequisitesByChallenge.get(edge.fromChallengeId) ?? [];
+    list.push(edge.toChallengeId);
+    prerequisitesByChallenge.set(edge.fromChallengeId, list);
+  }
+  const statusByChallenge = new Map(
+    challenges.map((item) => [item.challengeId, item.status]),
   );
-  const timeouts = challenges.reduce((sum, item) => sum + item.timeouts, 0);
-  const skippedTests = challenges.reduce((sum, item) => sum + item.skippedTests, 0);
+  for (const challenge of challenges) {
+    const prerequisites = prerequisitesByChallenge.get(challenge.challengeId) ?? [];
+    const blockedByPrerequisite = prerequisites.some(
+      (id) => (statusByChallenge.get(id) ?? "no-tests") !== "completed",
+    );
+    if (
+      blockedByPrerequisite &&
+      (challenge.status === "completed" || challenge.status === "partial")
+    ) {
+      challenge.status = "blocked";
+      challenge.notes.push(
+        "A required prerequisite challenge is incomplete, so this challenge is not counted as complete.",
+      );
+    }
+  }
+
+  if (manifest.plan) {
+    limitations.push(
+      "Challenge-level test counts attribute shared tests to every linked challenge; overall totals count each test once.",
+    );
+  }
+
+  // Shared tests are executed once, so overall totals come from unique outcomes
+  // while per-challenge counts remain attribution views.
+  const outcomeTotals = {
+    total: uniqueOutcomes.size,
+    passed: 0,
+    failed: 0,
+    executionErrors: 0,
+    timeouts: 0,
+    skipped: 0,
+  };
+  for (const status of uniqueOutcomes.values()) {
+    switch (status) {
+      case "passed":
+        outcomeTotals.passed += 1;
+        break;
+      case "failed":
+        outcomeTotals.failed += 1;
+        break;
+      case "error":
+        outcomeTotals.executionErrors += 1;
+        break;
+      case "timeout":
+        outcomeTotals.timeouts += 1;
+        break;
+      case "skipped":
+        outcomeTotals.skipped += 1;
+        break;
+    }
+  }
+
+  const totalTests = outcomeTotals.total;
+  const passedTests = outcomeTotals.passed;
+  const failedTests = outcomeTotals.failed;
+  const executionErrorCount = outcomeTotals.executionErrors;
+  const timeouts = outcomeTotals.timeouts;
+  const skippedTests = outcomeTotals.skipped;
   const challengesWithTests = challenges.filter((item) => item.totalTests > 0).length;
   const completedChallenges = challenges.filter(
     (item) => item.status === "completed",
@@ -386,6 +502,9 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
   const challengesWithoutTests = challenges.filter(
     (item) => item.status === "no-tests",
   ).length;
+  const blockedChallenges = challenges.filter(
+    (item) => item.status === "blocked",
+  ).length;
 
   const summary: EvaluationSummary = {
     totalChallenges: challenges.length,
@@ -394,6 +513,7 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
     partialChallenges,
     failedChallenges,
     challengesWithoutTests,
+    blockedChallenges,
     totalTests,
     passedTests,
     failedTests,
@@ -470,6 +590,12 @@ export function evaluateSession(input: EvaluateSessionInput): EvaluationReport {
     limitations,
     testReportAvailable: testReport !== null,
     testFramework: manifest.testing.framework,
+    ...(manifest.plan ? { plan: manifest.plan } : {}),
+    uniqueTests: {
+      totalTests,
+      passedTests,
+      failedTests,
+    },
   };
 }
 

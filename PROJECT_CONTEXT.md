@@ -192,7 +192,7 @@ The planned engine assigns each generated assessment one difficulty band and der
 - **Medium** — pairwise dependencies. Challenges are connected in pairs, and at least one test only passes when both challenges are fixed.
 - **Hard** — multi-component dependencies. A challenge spans several connected parts of the application across at least two files, and some tests require two or three challenges to be fixed together.
 
-Hard difficulty comes from reasoning and dependency structure, not from writing more code. Every challenge keeps a small edit budget, and a plan that would exceed the total changed-share cap is rejected and regenerated. The derived time budget uses the difficulty band, the number of localized edits, the dependency graph and the expected interaction complexity; `--duration` remains an explicit override. All of this is documented in `ARCHITECTURE.md` and scheduled as M11; it is not implemented yet.
+Hard difficulty comes from reasoning and dependency structure, not from writing more code. Every challenge keeps a small edit budget, and a plan that would exceed the total changed-share cap is rejected and regenerated. The derived time budget uses the difficulty band, the number of localized edits, the dependency graph and the expected interaction complexity; `--duration` remains an explicit override. All of this is documented in `ARCHITECTURE.md` and implemented as M11 (`src/plan/` and `--difficulty`); some items remain partial as noted in `DEVELOPMENT_PLAN.md`.
 
 ### Tests and reference implementation
 
@@ -435,7 +435,7 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - AI integration is implemented with Vercel AI SDK 7.1, an extensible provider registry, Zod structured outputs, an OS credential abstraction, the Assessment Generator AI and the read-only Candidate Assistant AI (`repo-round chat`).
 - M9D added shared filesystem guardrails, prompt-injection boundaries, response guardrails, conversation isolation and adversarial security tests.
 - Final integration (M10) is implemented: Node.js/ESM compatibility, cross-platform CI verification, provider integration testing with mocked providers, npm package validation, release preparation and end-to-end hardening.
-- The Difficulty-Aware Interconnected Assessment Engine is documented in `ARCHITECTURE.md` and scheduled as M11: localized modifications instead of function re-implementation, one shared evolving candidate workspace, explicit challenge/dependency/test links, difficulty classification, a derived time budget with a `--duration` override, and unique-test scoring. Documentation only; implementation has not started.
+- The Difficulty-Aware Interconnected Assessment Engine is documented in `ARCHITECTURE.md` and implemented as M11: localized modifications instead of function re-implementation, one shared evolving candidate workspace, explicit challenge/dependency/test links, difficulty classification, a derived time budget with a `--duration` override, and unique-test scoring. It is opt-in through `--difficulty`; without it the earlier selection and generation paths are unchanged.
 
 ### Not yet done / not confirmed
 - Live provider calls were not executed as part of the automated suite; Linux and macOS are covered by the CI configuration but were not run locally.
@@ -449,7 +449,7 @@ The project documentation (`AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `DEVELO
 - No final strategy for handling existing project dependencies/virtual environments has been chosen.
 - Challenge selection uses deterministic heuristics implemented in M3; further tuning remains open.
 - Scoring uses equal test weighting implemented in M8; subjective or weighted rubric scoring remains out of scope.
-- The M11 Difficulty-Aware Interconnected Assessment Engine is not implemented. Difficulty feature weights, band thresholds and time-budget coefficients are provisional and await calibration against real repositories, and dependency inference for dynamic Python remains heuristic only.
+- M11 is implemented but not fully calibrated. Difficulty feature weights, band thresholds and time-budget coefficients are provisional and await calibration against real repositories; dependency inference for dynamic Python remains heuristic (call edges and shared symbols only); and combination tests are derived from dependency links rather than newly generated bodies.
 
 ## 13. Important open design questions for later
 

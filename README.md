@@ -74,7 +74,7 @@ not require a specific IDE or extension.
 
 | Command | Description |
 | --- | --- |
-| `repo-round start [--duration <minutes>] [--ai]` | Analyse the current repository and start an assessment. `--ai` grants consent for cloud AI enrichment. |
+| `repo-round start [--duration <minutes>] [--difficulty <easy\|medium\|hard>] [--challenges <count>] [--ai]` | Analyse the current repository and start an assessment. `--difficulty` builds a difficulty-aware plan with a derived budget and localized edits; `--challenges` sets its count and must fit the budget. `--ai` grants consent for cloud AI enrichment. |
 | `repo-round status` | Show assessment state, remaining time and last test run. |
 | `repo-round test [--timeout <seconds>]` | Run the assessment tests in the candidate workspace. |
 | `repo-round submit [--timeout <seconds>]` | Submit once, evaluate and write JSON and Markdown reports. |

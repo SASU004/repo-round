@@ -1,4 +1,5 @@
 import { DetectedTestFramework } from "../assignment/types.js";
+import type { DifficultyLevel } from "../plan/types.js";
 
 export type SessionState =
   | "preparing"
@@ -46,6 +47,17 @@ export interface AssessmentSession {
   challengeCount: number;
   testing: SessionTestInfo;
   lastTestRun: SessionTestRun | null;
+  /** Difficulty band of a plan-driven assessment; absent for legacy sessions. */
+  difficulty?: DifficultyLevel;
+  /** Difficulty-derived budget; absent for legacy sessions. */
+  budget?: SessionBudget;
+}
+
+export interface SessionBudget {
+  derivedMinutes: number;
+  overrideMinutes: number | null;
+  appliedMinutes: number;
+  cappedBy: "none" | "minimum" | "maximum" | "override";
 }
 
 export type SessionErrorCode =
@@ -90,6 +102,8 @@ export interface CreateSessionInput {
   challengeCount: number;
   repositoryRoot: string | null;
   testing: SessionTestInfo;
+  difficulty?: DifficultyLevel;
+  budget?: SessionBudget;
 }
 
 export interface SessionTestRunOutcome {

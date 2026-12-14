@@ -56,6 +56,12 @@ export interface TestRecord {
   testId: string;
   /** Null only for discovered tests that could not be mapped to a challenge. */
   challengeId: string | null;
+  /**
+   * Every challenge this test is required for. The first entry is the owning
+   * challenge; additional entries make the test a combination test. Defaults to
+   * `[challengeId]` when omitted.
+   */
+  challengeIds?: string[];
   description: string;
   testName: string | null;
   qualifiedName: string | null;
@@ -151,7 +157,14 @@ export interface TestPreparationInput {
   sessionDirectory: string;
   assessmentId: string;
   generatedAt: string;
-  challenges: Array<{ challengeId: string; function: FunctionInfo }>;
+  challenges: Array<{
+    challengeId: string;
+    function: FunctionInfo;
+    /** Additional related functions owned by the same challenge. */
+    components?: FunctionInfo[];
+    /** True when this challenge has required prerequisites. */
+    combination?: boolean;
+  }>;
   testing: TestingMetadata;
   descriptions: Record<string, ChallengeDescription>;
   /** AI-suggested cases that passed planning validation, keyed by challenge. */

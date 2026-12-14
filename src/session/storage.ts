@@ -24,8 +24,10 @@ export const MAX_DURATION_MINUTES = 7 * 24 * 60;
 const SESSION_STATES: SessionState[] = [
   "preparing",
   "running",
+  "paused",
   "submitted",
   "expired",
+  "completed",
   "failed",
 ];
 
@@ -77,10 +79,11 @@ function fallbackSessionDirectory(startDirectory: string): string {
 
 /**
  * Finds the nearest session metadata file, walking from the current directory
- * up to the filesystem root. If no malicious ancestor contains session.json,
- * the default sibling location for the current repository is also checked.
+ * up to the filesystem root. Returns null when no ancestor owns a session.
  */
-export function findSessionDirectory(startDirectory: string): string | null {
+export function findLocalSessionDirectory(
+  startDirectory: string,
+): string | null {
   let current = resolve(startDirectory);
   for (;;) {
     if (existsSync(join(current, SESSION_FILENAME))) {
@@ -91,6 +94,19 @@ export function findSessionDirectory(startDirectory: string): string | null {
       break;
     }
     current = parent;
+  }
+  return null;
+}
+
+/**
+ * Finds the nearest session metadata file, walking from the current directory
+ * up to the filesystem root. If no malicious ancestor contains session.json,
+ * the default sibling location for the current repository is also checked.
+ */
+export function findSessionDirectory(startDirectory: string): string | null {
+  const local = findLocalSessionDirectory(startDirectory);
+  if (local) {
+    return local;
   }
 
   const fallback = fallbackSessionDirectory(startDirectory);
@@ -207,6 +223,29 @@ export function validateSession(
   if (value.expiredAt !== null && !isDateString(value.expiredAt)) {
     throw corrupted(sessionDirectory, "invalid expiration timestamp");
   }
+  if (
+    value.pausedAt !== undefined &&
+    value.pausedAt !== null &&
+    !isDateString(value.pausedAt)
+  ) {
+    throw corrupted(sessionDirectory, "invalid pause timestamp");
+  }
+  if (
+    value.pausedRemainingMs !== undefined &&
+    value.pausedRemainingMs !== null &&
+    (typeof value.pausedRemainingMs !== "number" ||
+      !Number.isInteger(value.pausedRemainingMs) ||
+      value.pausedRemainingMs < 0)
+  ) {
+    throw corrupted(sessionDirectory, "invalid paused timer");
+  }
+  if (
+    value.completedAt !== undefined &&
+    value.completedAt !== null &&
+    !isDateString(value.completedAt)
+  ) {
+    throw corrupted(sessionDirectory, "invalid completion timestamp");
+  }
   if (typeof value.lateSubmission !== "boolean") {
     throw corrupted(sessionDirectory, "invalid late-submission flag");
   }
@@ -251,6 +290,15 @@ export function validateSession(
   }
   if (value.state === "submitted" && !value.submittedAt) {
     throw corrupted(sessionDirectory, "submitted session has no submission time");
+  }
+  if (
+    value.state === "paused" &&
+    (!value.pausedAt || typeof value.pausedRemainingMs !== "number")
+  ) {
+    throw corrupted(sessionDirectory, "paused session has no frozen timer");
+  }
+  if (value.state === "completed" && !value.completedAt) {
+    throw corrupted(sessionDirectory, "completed session has no completion time");
   }
 
   return value as unknown as AssessmentSession;
@@ -401,6 +449,9 @@ export function createRunningSession(
     challengeCount: input.challengeCount,
     testing: input.testing,
     lastTestRun: null,
+    pausedAt: null,
+    pausedRemainingMs: null,
+    completedAt: null,
     ...(input.difficulty ? { difficulty: input.difficulty } : {}),
     ...(input.budget ? { budget: input.budget } : {}),
   };
@@ -412,6 +463,9 @@ export function remainingMilliseconds(
 ): number | null {
   if (session.state === "expired") {
     return 0;
+  }
+  if (session.state === "paused") {
+    return session.pausedRemainingMs ?? null;
   }
   if (session.state !== "running" || !session.deadline) {
     return null;

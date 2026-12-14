@@ -1,6 +1,6 @@
 import { existsSync } from "fs";
 import {
-  findSessionDirectory,
+  resolveSessionDirectory,
   loadSession,
   submitAssessment,
 } from "../session/index.js";
@@ -109,7 +109,7 @@ export function submitAndEvaluate(
 }
 
 export function locateReport(cwd: string, now: Date = new Date()): ReportLocation {
-  const sessionDirectory = findSessionDirectory(cwd);
+  const sessionDirectory = resolveSessionDirectory(cwd);
   if (!sessionDirectory) {
     throw new EvaluationError(
       "report-not-found",

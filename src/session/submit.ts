@@ -1,9 +1,9 @@
 import {
-  findSessionDirectory,
   loadSession,
   reconcileSession,
   writeSessionAtomic,
 } from "./storage.js";
+import { resolveSessionDirectory } from "./registry.js";
 import { AssessmentSession, SessionError, SubmitOutcome, SubmitResult } from "./types.js";
 
 function formatTimestamp(date: Date): string {
@@ -15,7 +15,7 @@ function formatTimestamp(date: Date): string {
  * submission timestamp, but it remains expired and never becomes submitted.
  */
 export function submitAssessment(cwd: string, now: Date = new Date()): SubmitResult {
-  const sessionDirectory = findSessionDirectory(cwd);
+  const sessionDirectory = resolveSessionDirectory(cwd);
   if (!sessionDirectory) {
     throw new SessionError(
       "session-not-found",

@@ -1,12 +1,12 @@
 import { existsSync } from "fs";
 import { join } from "path";
 import {
-  findSessionDirectory,
   formatRemaining,
   loadSession,
   remainingMilliseconds,
   sessionPaths,
 } from "./storage.js";
+import { resolveSessionDirectory } from "./registry.js";
 import { AssessmentSession, SessionError } from "./types.js";
 
 export interface SessionStatus {
@@ -20,7 +20,7 @@ export interface SessionStatus {
 }
 
 export function getSessionStatus(cwd: string, now: Date): SessionStatus {
-  const sessionDirectory = findSessionDirectory(cwd);
+  const sessionDirectory = resolveSessionDirectory(cwd);
   if (!sessionDirectory) {
     throw new SessionError(
       "session-not-found",
@@ -122,6 +122,18 @@ export function formatStatus(status: SessionStatus, now: Date): string {
     lines.push("");
     lines.push(
       "The assessment time limit has passed. Submission can record a late timestamp, but the round remains expired.",
+    );
+  }
+  if (session.state === "paused") {
+    lines.push("");
+    lines.push(
+      `The timer is paused with ${remaining} left. Resume it with \`repo-round sessions resume\`.`,
+    );
+  }
+  if (session.state === "completed") {
+    lines.push("");
+    lines.push(
+      "This session is completed. Its state, timer and chat history are preserved.",
     );
   }
   if (session.state === "submitted") {

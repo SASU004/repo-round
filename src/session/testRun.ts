@@ -3,13 +3,13 @@ import { existsSync } from "fs";
 import { join, resolve } from "path";
 import { findPythonExecutable } from "../analysis/index.js";
 import {
-  findSessionDirectory,
   isPathInside,
   loadSession,
   reconcileSession,
   sessionPaths,
   writeSessionAtomic,
 } from "./storage.js";
+import { resolveSessionDirectory } from "./registry.js";
 import {
   AssessmentSession,
   SessionError,
@@ -81,7 +81,7 @@ export function runSessionTests(
   options: RunTestsOptions = {},
 ): SessionTestRunOutcome {
   const now = options.now ?? (() => new Date());
-  const sessionDirectory = findSessionDirectory(cwd);
+  const sessionDirectory = resolveSessionDirectory(cwd);
   if (!sessionDirectory) {
     throw new SessionError(
       "session-not-found",

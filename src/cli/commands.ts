@@ -1,14 +1,29 @@
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
+  SESSION_FILENAME,
+  SessionError,
+  activateSession,
+  assertSessionAvailable,
+  completeSession,
+  defaultSessionRoot,
+  findSessionRoot,
+  formatLifecycleResult,
+  formatSessionList,
   formatStatus,
   formatSubmitResult,
   formatTestRunOutcome,
   getSessionStatus,
+  listSessions,
+  pauseSession,
+  resolveSessionDirectory,
+  resumeSession,
   runSessionTests,
+  sessionDirectoryFor,
   startAssessment,
   submitOutcomeExitCode,
+  validateSessionId,
   type StartAssessmentResult,
 } from "../session/index.js";
 import {
@@ -43,7 +58,12 @@ export const COMMANDS: Command[] = [
     name: "start",
     description: "Analyse the current repository and start a timed assessment.",
     summary:
-      "repo-round start [--duration <minutes>] [--difficulty <easy|medium|hard>] [--challenges <count>]",
+      "repo-round start [--duration <minutes>] [--difficulty <easy|medium|hard>] [--challenges <count>] [--session <id>]",
+  },
+  {
+    name: "sessions",
+    description: "List, switch and manage independent assessment sessions.",
+    summary: "repo-round sessions [list|switch <id>|pause [id]|resume [id]|complete [id]]",
   },
   {
     name: "chat",
@@ -201,11 +221,13 @@ function parseStart(args: string[]): {
   duration: number | undefined;
   difficulty: DifficultyLevel | undefined;
   challenges: number | undefined;
+  session: string | undefined;
   ai: boolean;
 } {
   let duration: number | undefined;
   let difficulty: DifficultyLevel | undefined;
   let challenges: number | undefined;
+  let session: string | undefined;
   let ai = false;
   for (let index = 0; index < args.length; ) {
     const argument = args[index];
@@ -215,6 +237,18 @@ function parseStart(args: string[]): {
     if (argument === "--ai") {
       ai = true;
       index += 1;
+      continue;
+    }
+    if (argument === "--session" || argument.startsWith("--session=")) {
+      const parsed = optionValue(args, index, "--session");
+      try {
+        session = validateSessionId(parsed.value);
+      } catch (error) {
+        throw new CliUsageError(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      index = parsed.nextIndex;
       continue;
     }
     if (argument === "--duration" || argument.startsWith("--duration=")) {

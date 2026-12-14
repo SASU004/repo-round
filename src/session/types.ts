@@ -4,8 +4,10 @@ import type { DifficultyLevel } from "../plan/types.js";
 export type SessionState =
   | "preparing"
   | "running"
+  | "paused"
   | "submitted"
   | "expired"
+  | "completed"
   | "failed";
 
 export interface SessionTestInfo {
@@ -47,6 +49,12 @@ export interface AssessmentSession {
   challengeCount: number;
   testing: SessionTestInfo;
   lastTestRun: SessionTestRun | null;
+  /** Set while the assessment timer is paused; absent for legacy sessions. */
+  pausedAt?: string | null;
+  /** Frozen remaining milliseconds captured when the session was paused. */
+  pausedRemainingMs?: number | null;
+  /** Set once the candidate explicitly closes the session. */
+  completedAt?: string | null;
   /** Difficulty band of a plan-driven assessment; absent for legacy sessions. */
   difficulty?: DifficultyLevel;
   /** Difficulty-derived budget; absent for legacy sessions. */

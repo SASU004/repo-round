@@ -23,7 +23,7 @@ import {
 import { loadConversation, saveConversation } from "./store.js";
 import {
   AssessmentSession,
-  findSessionDirectory,
+  resolveSessionDirectory,
   loadSession,
   sessionPaths,
 } from "../session/index.js";
@@ -105,7 +105,7 @@ export function openAssistant(
 ): AssistantSession {
   const now = options.now ?? (() => new Date());
   const limits: ChatLimits = { ...DEFAULT_CHAT_LIMITS, ...options.limits };
-  const sessionDirectory = findSessionDirectory(resolve(cwd));
+  const sessionDirectory = resolveSessionDirectory(resolve(cwd));
   if (!sessionDirectory) {
     throw new ChatError(
       "chat-session-missing",

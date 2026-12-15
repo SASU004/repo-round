@@ -1,15 +1,15 @@
-import {
-  formatRemaining,
-  remainingMilliseconds,
-  type AssessmentSession,
-} from "../session/index.js";
-import { truncateText } from "./layout.js";
+import { formatRemaining, remainingMilliseconds, type AssessmentSession } from "../session/index.js";
+import { chatMaxScroll, sliceChatLines } from "./chat.js";
+import { truncateText, wrapText } from "./layout.js";
 import type {
   ChallengeStatus,
   ChallengeView,
+  ChatSnapshot,
+  ChatViewState,
   SessionSummary,
   TuiFocus,
   TuiSnapshot,
+  TuiView,
   WorkspaceSnapshot,
 } from "./types.js";
 
@@ -21,7 +21,11 @@ export interface DetailLine {
 }
 
 export const SHORTCUT_HINT =
-  "Tab panes - Up/Down move - t tests - i status - s submit - r reload - ? help - q quit";
+  "Tab panes - Up/Down move - t tests - i status - s submit - c chat - r reload - ? help - q quit";
+
+/** Footer for the chat view, where plain letters type instead of navigating. */
+export const CHAT_HINT =
+  "Enter send - Up/Down or PgUp/PgDn scroll - Ctrl+L clear - Esc workspace - Ctrl+C quit";
 
 /** Short vertical size of a session row plus its state, fitted to the sidebar. */
 export function sessionRow(session: SessionSummary, width: number): string {
@@ -179,28 +183,6 @@ function appendWrapped(
   }
 }
 
-function wrapText(text: string, width: number): string[] {
-  const budget = Math.max(width, 8);
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= budget) {
-      current = candidate;
-      continue;
-    }
-    if (current) {
-      lines.push(current);
-    }
-    current = truncateText(word, budget);
-  }
-  if (current) {
-    lines.push(current);
-  }
-  return lines;
-}
-
 /** Candidate-facing detail for the selected challenge, including instructions. */
 export function challengeDetailLines(
   challenge: ChallengeView | null,
@@ -351,6 +333,7 @@ export interface StatusBarInput {
   message: string | null;
   columns: number;
   helpVisible: boolean;
+  view?: TuiView;
   progress?: string;
   pendingAction?: "submit" | null;
 }
@@ -362,7 +345,7 @@ export function statusBarText(input: StatusBarInput, width: number): string {
     `State ${state}`,
     `Sessions ${input.snapshot.sessions.length}`,
     `Active ${input.snapshot.activeSessionId ?? "none"}`,
-    `Focus ${input.focus}`,
+    input.view === "chat" ? "View chat" : `Focus ${input.focus}`,
   ];
   if (input.progress) {
     parts.push(input.progress);
@@ -392,13 +375,24 @@ export function helpLines(width: number): DetailLine[] {
     ["t", "run the assessment tests"],
     ["i", "inspect assessment status"],
     ["s, then y", "submit and evaluate the assessment"],
+    ["c", "open the Candidate Assistant chat"],
     ["r", "reload sessions and assessment state"],
     ["?", "show or hide this list"],
-    ["Esc", "close this list or cancel a submission"],
+    ["Esc", "close this list, cancel a submission, leave chat"],
     ["q / Ctrl+C", "exit the workspace"],
+    ["", "In chat"],
+    ["Enter", "send the message"],
+    ["Up / Down", "scroll the conversation (PgUp/PgDn by five)"],
+    ["Ctrl+L", "clear this session's conversation"],
+    ["Ctrl+A", "consent to sending context to a cloud provider"],
   ];
   const lines: DetailLine[] = [{ tone: "title", text: "Keyboard shortcuts" }];
   for (const [keys, description] of entries) {
+    if (!keys) {
+      lines.push({ tone: "dim", text: "" });
+      lines.push({ tone: "title", text: truncateText(description, width) });
+      continue;
+    }
     lines.push({
       tone: "value",
       text: truncateText(`${keys.padEnd(12)} ${description}`, width),
@@ -413,4 +407,151 @@ export function helpLines(width: number): DetailLine[] {
     ),
   });
   return lines;
+}
+
+const EMPTY_CHAT_HINT =
+  "Ask about a challenge, your own code or a failing test. The assistant explains your workspace and never reveals reference solutions or hidden tests.";
+
+function consentHint(info: ChatSnapshot): string {
+  if (info.problemCode === "chat-consent-required") {
+    return "Press Ctrl+A to consent to sending candidate context to this provider.";
+  }
+  return "Chat needs a running session and a configured assistant provider. Press Esc to go back.";
+}
+
+/** Provider, model and message count, or why the assistant is unavailable. */
+export function chatHeaderLines(
+  info: ChatSnapshot,
+  view: ChatViewState,
+  width: number,
+): DetailLine[] {
+  const fit = (text: string): string => truncateText(text, width);
+  if (!info.available) {
+    return [
+      {
+        tone: "error",
+        text: fit(info.problem ?? "The Candidate Assistant is unavailable."),
+      },
+      { tone: "dim", text: fit(consentHint(info)) },
+    ];
+  }
+  return [
+    {
+      tone: "label",
+      text: fit(
+        `${info.provider ?? "provider"} / ${info.model ?? "model"}  -  ${
+          view.messages.length
+        } message(s)`,
+      ),
+    },
+    {
+      tone: "dim",
+      text: fit("Candidate Assistant - read-only, scoped to your workspace."),
+    },
+  ];
+}
+
+/**
+ * Conversation rows. User and assistant turns use different labels and tones so
+ * they stay visually distinct even in a monochrome terminal.
+ */
+export function chatMessageLines(
+  view: ChatViewState,
+  width: number,
+): DetailLine[] {
+  const lines: DetailLine[] = [];
+  const bodyWidth = Math.max(width - 2, 8);
+
+  if (view.messages.length === 0 && view.pending === null) {
+    for (const line of wrapText(EMPTY_CHAT_HINT, width)) {
+      lines.push({ tone: "dim", text: line });
+    }
+    return lines;
+  }
+
+  for (const message of view.messages) {
+    const mine = message.role === "user";
+    lines.push({ tone: mine ? "accent" : "title", text: mine ? "you" : "assistant" });
+    for (const line of wrapText(message.content, bodyWidth)) {
+      lines.push({ tone: "value", text: line ? `  ${line}` : "" });
+    }
+    lines.push({ tone: "dim", text: "" });
+  }
+
+  if (view.pending !== null) {
+    lines.push({ tone: "title", text: "assistant" });
+    const pending = view.pending.trim() === "" ? "thinking..." : view.pending;
+    for (const line of wrapText(pending, bodyWidth)) {
+      lines.push({ tone: "value", text: line ? `  ${line}` : "" });
+    }
+  }
+
+  return lines;
+}
+
+/** Notice, error and the message input line under the conversation. */
+export function chatFooterLines(
+  view: ChatViewState,
+  width: number,
+): DetailLine[] {
+  const lines: DetailLine[] = [];
+  if (view.notice) {
+    lines.push({ tone: "accent", text: truncateText(view.notice, width) });
+  }
+  if (view.error) {
+    lines.push({ tone: "error", text: truncateText(view.error, width) });
+  }
+  if (view.generating) {
+    lines.push({
+      tone: "dim",
+      text: truncateText("you> waiting for the assistant...", width),
+    });
+    return lines;
+  }
+  const budget = Math.max(width - 5, 1);
+  const characters = Array.from(view.draft);
+  const visible =
+    characters.length > budget
+      ? `…${characters.slice(-(budget - 1)).join("")}`
+      : view.draft;
+  lines.push({ tone: "accent", text: truncateText(`you> ${visible}`, width) });
+  return lines;
+}
+
+export interface ChatPanelLines {
+  title: string;
+  header: DetailLine[];
+  body: DetailLine[];
+  footer: DetailLine[];
+  /** Highest useful scroll offset, so the shell can clamp scroll keys. */
+  scrollMax: number;
+}
+
+/**
+ * Everything the chat panel renders, sized to its outer box. The shell uses the
+ * same call for scroll clamping so the panel and keys never disagree.
+ */
+export function chatPanelLines(
+  info: ChatSnapshot,
+  view: ChatViewState,
+  width: number,
+  height: number,
+): ChatPanelLines {
+  const innerWidth = Math.max(width - 4, 8);
+  const header = chatHeaderLines(info, view, innerWidth);
+  const footer = chatFooterLines(view, innerWidth);
+  const capacity = Math.max(height - 2 - header.length - footer.length, 1);
+  const conversation = chatMessageLines(view, innerWidth);
+  return {
+    title: truncateText(
+      view.sessionId
+        ? `Candidate Assistant - ${view.sessionId}`
+        : "Candidate Assistant",
+      innerWidth,
+    ),
+    header,
+    body: sliceChatLines(conversation, capacity, view.scroll),
+    footer,
+    scrollMax: chatMaxScroll(conversation.length, capacity),
+  };
 }

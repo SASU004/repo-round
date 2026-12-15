@@ -1,5 +1,21 @@
 export { AppShell, type AppShellProps } from "./AppShell.js";
+export {
+  appendChatChunk,
+  applyChatSnapshot,
+  backspaceChatText,
+  beginChatTurn,
+  CHAT_DRAFT_LIMIT,
+  chatMaxScroll,
+  emptyChatState,
+  errorMessage,
+  failChatTurn,
+  finishChatTurn,
+  insertChatText,
+  scrollChat,
+  sliceChatLines,
+} from "./chat.js";
 export { ChallengeList } from "./components/ChallengeList.js";
+export { ChatPanel, type ChatPanelProps } from "./components/ChatPanel.js";
 export { DetailLines } from "./components/DetailLines.js";
 export { Sidebar } from "./components/Sidebar.js";
 export { StatusBar } from "./components/StatusBar.js";
@@ -10,6 +26,11 @@ export {
   challengeDetailLines,
   challengeRow,
   challengeStatusLabel,
+  CHAT_HINT,
+  chatFooterLines,
+  chatHeaderLines,
+  chatMessageLines,
+  chatPanelLines,
   difficultyLabel,
   helpLines,
   progressSummary,
@@ -19,6 +40,7 @@ export {
   testSummaryLines,
   timerText,
   workspaceHeaderLines,
+  type ChatPanelLines,
   type DetailLine,
   type StatusBarInput,
 } from "./format.js";
@@ -40,6 +62,7 @@ export {
   sidebarWidth,
   truncateText,
   visibleRange,
+  wrapText,
 } from "./layout.js";
 export { NON_INTERACTIVE_UI_MESSAGE, terminalUiHelpText } from "./messages.js";
 export {
@@ -53,6 +76,8 @@ export type {
   ActivationResult,
   ChallengeStatus,
   ChallengeView,
+  ChatSnapshot,
+  ChatViewState,
   KeyLike,
   KeymapContext,
   SessionSummary,
@@ -60,6 +85,7 @@ export type {
   TuiController,
   TuiFocus,
   TuiSnapshot,
+  TuiView,
   UiState,
   WorkspaceManifest,
   WorkspaceSnapshot,

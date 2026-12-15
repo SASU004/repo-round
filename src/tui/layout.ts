@@ -54,3 +54,43 @@ export function visibleRange(
 export function isTooSmall(columns: number, rows: number): boolean {
   return columns < MIN_COLUMNS || rows < MIN_ROWS;
 }
+
+/**
+ * Word-wraps text to a column budget, keeping explicit line breaks (so pasted
+ * code stays readable) and hard-splitting words that are longer than a line.
+ */
+export function wrapText(text: string, width: number): string[] {
+  const budget = Math.max(width, 8);
+  const lines: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    if (paragraph.trim() === "") {
+      lines.push("");
+      continue;
+    }
+    let current = "";
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (Array.from(candidate).length <= budget) {
+        current = candidate;
+        continue;
+      }
+      if (current) {
+        lines.push(current);
+        current = "";
+      }
+      const characters = Array.from(word);
+      for (let index = 0; index < characters.length; index += budget) {
+        const part = characters.slice(index, index + budget).join("");
+        if (index + budget < characters.length) {
+          lines.push(part);
+        } else {
+          current = part;
+        }
+      }
+    }
+    if (current) {
+      lines.push(current);
+    }
+  }
+  return lines;
+}

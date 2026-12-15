@@ -33,10 +33,12 @@ import {
 } from "../src/tui/keymap.js";
 import type {
   ActionResult,
+  ChatSnapshot,
   KeymapContext,
   TuiSnapshot,
   WorkspaceSnapshot,
 } from "../src/tui/types.js";
+import type { ChatTurnEvent } from "../src/chat/index.js";
 import { buildWorkspace, challengeStatusFor, emptyWorkspace } from "../src/tui/workspace.js";
 
 const temporaryDirectories: string[] = [];
@@ -213,6 +215,7 @@ function completedReport(): EvaluationReport {
 
 function keyContext(overrides: Partial<KeymapContext> = {}): KeymapContext {
   return {
+    view: "workspace",
     focus: "sidebar",
     selectionIndex: 0,
     sessionCount: 2,
@@ -220,6 +223,9 @@ function keyContext(overrides: Partial<KeymapContext> = {}): KeymapContext {
     challengeCount: 2,
     challengeIndex: 0,
     pendingAction: null,
+    chatDraft: "",
+    chatGenerating: false,
+    chatConsentRequired: false,
     ...overrides,
   };
 }
@@ -489,6 +495,22 @@ interface StubController {
   runTests(): ActionResult;
   submit(): ActionResult;
   inspectStatus(): ActionResult;
+  chat(): ChatSnapshot;
+  askChat(question: string): AsyncGenerator<ChatTurnEvent>;
+  clearChat(): ChatSnapshot;
+}
+
+function unavailableChat(): ChatSnapshot {
+  return {
+    available: false,
+    sessionId: null,
+    assessmentId: null,
+    provider: null,
+    model: null,
+    messages: [],
+    problem: "The Candidate Assistant is not configured in this test.",
+    problemCode: null,
+  };
 }
 
 function createStubController(options: { expired?: boolean } = {}): StubController {
@@ -549,6 +571,19 @@ function createStubController(options: { expired?: boolean } = {}): StubControll
         ok: true,
         message: "State running - remaining 55m 00s",
       };
+    },
+    chat() {
+      controller.actions.push("chat");
+      return unavailableChat();
+    },
+    // eslint-disable-next-line require-yield
+    async *askChat(): AsyncGenerator<ChatTurnEvent> {
+      controller.actions.push("ask");
+      return;
+    },
+    clearChat() {
+      controller.actions.push("clear");
+      return unavailableChat();
     },
   };
   return controller;

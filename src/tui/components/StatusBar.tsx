@@ -1,7 +1,7 @@
 import { Box, Text } from "ink";
 import type { JSX } from "react";
 import { statusBarText } from "../format.js";
-import type { SessionSummary, TuiFocus, TuiSnapshot } from "../types.js";
+import type { SessionSummary, TuiFocus, TuiSnapshot, TuiView } from "../types.js";
 
 interface StatusBarProps {
   snapshot: TuiSnapshot;
@@ -10,6 +10,7 @@ interface StatusBarProps {
   message: string | null;
   helpVisible: boolean;
   columns: number;
+  view?: TuiView;
   progress?: string;
   pendingAction?: "submit" | null;
 }
@@ -22,6 +23,7 @@ export function StatusBar({
   message,
   helpVisible,
   columns,
+  view,
   progress,
   pendingAction,
 }: StatusBarProps): JSX.Element {
@@ -33,6 +35,7 @@ export function StatusBar({
       message,
       columns,
       helpVisible,
+      view,
       progress,
       pendingAction,
     },

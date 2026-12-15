@@ -94,6 +94,13 @@ challenge with its status, the selected challenge's instructions, and the last t
 the written report. It calls the same services as `test`, `status` and `submit`, requires an
 interactive terminal, and leaves every other command untouched.
 
+Press `c` to open the Candidate Assistant in the same shell. It reuses the `repo-round chat`
+service, so it keeps the same per-session history (`conversations/assistant.json`), the same
+read-only context and the same provider configuration, and it never reveals reference
+solutions or private tests. Questions stream in as the model answers; a `thinking...`
+placeholder shows while the first chunk is pending, and provider or session problems are
+reported in the panel instead of closing it.
+
 | Key | Action |
 | --- | --- |
 | `Up` / `k`, `Down` / `j` | Move the session cursor, or the challenge cursor when the workspace has focus |
@@ -102,12 +109,21 @@ interactive terminal, and leaves every other command untouched.
 | `t` | Run the assessment tests |
 | `i` | Inspect assessment status |
 | `s`, then `y` | Submit and evaluate the assessment (`n` or `Esc` cancels) |
+| `c` | Open the Candidate Assistant chat |
 | `r` | Reload sessions and assessment state |
 | `?` / `Esc` | Show or close the shortcut list |
 | `q` / `Ctrl+C` | Exit the workspace |
 
+In the chat panel, plain letters type into the message, `Enter` sends it, `Backspace` edits,
+`Up`/`Down` and `PgUp`/`PgDn` scroll the conversation, `Ctrl+L` clears this session's history,
+`Ctrl+A` consents to sending context to a cloud provider, and `Esc` returns to the workspace.
+
 Challenge statuses are exact only after the assessment is evaluated; before that, every
 challenge in a running or paused session is shown as in progress.
+
+Chat needs a running session and a configured provider (`repo-round ai config`). The panel
+reports a missing provider, a finished session or an absent cloud consent (`Ctrl+A`) rather
+than starting the assistant; history is stored per session and resets when you switch.
 
 ## AI configuration (optional)
 

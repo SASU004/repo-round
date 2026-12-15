@@ -30,9 +30,11 @@ The CLI implementation language is independent of the assessed language.
 11. **Evaluator** — executes prepared existing and private generated tests per challenge and computes transparent test-based statistics.
 12. **Report generator** — writes deterministic `results/report.json` and `results/report.md`.
 13. **Terminal workspace** — optional Ink shell (`src/tui/`) with a session sidebar, an
-    assessment workspace (challenge list, instructions, progress, timer, test results) and a
-    status bar. It reads the session registry and calls the same assessment services as the
-    command line (tests, status, submit); every other workflow stays on the command line.
+    assessment workspace (challenge list, instructions, progress, timer, test results), a
+    Candidate Assistant chat panel streaming through the same `src/chat` services as
+    `repo-round chat`, and a status bar. It reads the session registry and calls the same
+    assessment services as the command line (tests, status, submit); every other workflow
+    stays on the command line.
 
 CLI logic stays separate from generation logic so a future editor integration
 could reuse the core. No extension is built in the MVP.
@@ -1008,7 +1010,32 @@ derivation and evaluation pipeline instead of introducing a second assessment en
   shell paints a busy message first and runs the work on the next tick, then replaces the
   snapshot and workspace from the refreshed state without restarting. An action with no active
   session, or a failing service, is reported in the status bar instead of crashing the shell.
-- The AI candidate assistant (`repo-round chat`) is deliberately absent from the workspace.
+- The Candidate Assistant is a second view in the same shell (`TuiView`), not a second
+  assistant. `controller.chat(consent?)` opens `openAssistant` for the active session
+  directory, `controller.askChat(question)` returns the `askAssistant` async generator, and
+  `controller.clearChat()` calls `clearConversation`; the controller caches at most one
+  assistant, keyed by session directory and consent, so provider configuration, context
+  retrieval, guardrails and persistence are exactly those of `repo-round chat`. The TUI never
+  builds prompts, reads candidate files or writes `conversations/assistant.json` itself.
+- `src/tui/chat.ts` holds the chat view reducers: `emptyChatState`, `applyChatSnapshot`,
+  `insertChatText`/`backspaceChatText` (control characters stripped, draft capped at the
+  assistant's question limit), `beginChatTurn`/`appendChatChunk`/`finishChatTurn`/`failChatTurn`
+  for the optimistic turn and the streamed reply, and `scrollChat`, `chatMaxScroll` and
+  `sliceChatLines` for line-based scrolling. `applyChatSnapshot` is the isolation boundary: a
+  different session id resets messages, draft, pending turn, error and scroll, while the same
+  session keeps the draft being typed. `chatPanelLines` in `format.ts` computes header, wrapped
+  body and footer from one width/height pair, and the shell reuses its `scrollMax` so the keys
+  and the rendered window cannot disagree.
+- Streaming is asynchronous: the question appears immediately with a `thinking...` placeholder,
+  chunks append to the pending turn, and the persisted conversation replaces it on `complete`.
+  A monotonically increasing turn id causes late events from an abandoned turn to be ignored.
+  `failed` events, thrown `ChatError`s (missing/finished session, consent, provider, store) and
+  unavailable snapshots become panel errors; nothing throws out of the input handler. Cloud
+  providers still require explicit consent, granted with `Ctrl+A` because the TUI cannot prompt
+  mid-turn.
+- Chat keys are view-scoped: inside the panel plain letters insert text, `Enter` sends, `Backspace`
+  edits, `Up`/`Down` and `PgUp`/`PgDn` (or `Ctrl+U`/`Ctrl+D`) scroll, `Ctrl+L` clears the
+  session's history, `Ctrl+A` consents, `Esc` returns to the workspace, and `Ctrl+C` still quits.
 - Resizing is handled by `useTerminalSize`, which listens for stdout `resize` events and falls
   back to 80x24 when the stream reports no size. Below 40 columns by 12 rows the shell shows a
   resize hint, and every row is clipped with `truncateText` so no frame wraps unpredictably.

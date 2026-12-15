@@ -298,7 +298,23 @@ logic of its own: the shell renders persisted session state and performs the sam
 
 **Testing:** `tests/tui-workspace.test.tsx` covers status derivation from reports and session state, workspace building and empty states, timer text for running/expired/paused sessions, progress and report formatting, challenge navigation and clamping, submit-confirmation gating, controller workspace/action behaviour against seeded sessions, and `ink-testing-library` shell tests for challenge navigation, `t`/`i`, `s`+`n`/`y`, and deadline reconciliation. `tests/tui.test.tsx` was updated for the new panel, help text and controller interface. `npm test` passes **238 tests, 235 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean.
 
-**Limitations:** statuses are exact only after evaluation; the challenge list shows the manifest's recorded difficulty rather than a per-challenge recommendation; actions are synchronous and briefly block the render loop; creating, pausing and resuming sessions stays on the command line; the AI candidate assistant is not part of the workspace.
+**Limitations:** statuses are exact only after evaluation; the challenge list shows the manifest's recorded difficulty rather than a per-challenge recommendation; actions are synchronous and briefly block the render loop; creating, pausing and resuming sessions stays on the command line; the AI candidate assistant lives in its own panel (M12D).
+
+## M12D — Candidate Assistant in the Terminal UI (implemented)
+
+- [x] Chat panel (`src/tui/components/ChatPanel.tsx`, `src/tui/format.ts`): the Candidate Assistant fills the main column when open, with a provider/model header, message count, wrapped user and assistant turns, a notice/error line and the message input. User turns are labelled `you` in the accent colour, assistant turns `assistant`, so roles stay distinct without colour.
+- [x] Reuse, not reimplementation (`src/tui/controller.ts`): `chat(consent?)`, `askChat(question)` and `clearChat()` call `openAssistant`/`askAssistant`/`clearConversation` from `src/chat/`. The controller caches one assistant per session directory and never writes conversation state itself; the CLI `repo-round chat` command is unchanged.
+- [x] View and keys (`src/tui/keymap.ts`): `c` opens chat from the workspace; inside chat plain letters type into the draft, `Enter` sends, `Backspace` edits, `Up`/`Down` and `PgUp`/`PgDn` (or `Ctrl+U`/`Ctrl+D`) scroll, `Ctrl+L` clears, `Ctrl+A` grants cloud consent, `Esc` returns to the workspace and `Ctrl+C` still quits.
+- [x] Streaming and errors (`src/tui/AppShell.tsx`, `src/tui/chat.ts`): the question appears immediately with a `thinking...` placeholder, chunks append as they arrive, and the persisted conversation replaces the optimistic turn on completion. Provider failures, missing or finished sessions, consent requirements and store errors appear as panel errors instead of throwing; a turn counter discards late events.
+- [x] Session isolation: the controller returns only the active session's conversation, and `applyChatSnapshot` resets messages, draft, pending turn, error and scroll whenever the session id changes, so history cannot leak between assessments.
+- [x] Scrolling and wrapping: `wrapText` in `src/tui/layout.ts` word-wraps messages (preserving explicit newlines and hard-splitting long tokens); `sliceChatLines`/`chatMaxScroll` in `src/tui/chat.ts` clamp the visible window, and the shell reuses `chatPanelLines` for the same clamp so keys and panel cannot disagree.
+- [x] Help and documentation updated in `src/tui/messages.ts`, README, ARCHITECTURE and this plan.
+
+**Implementation:** `src/tui/chat.ts` holds pure reducers (`emptyChatState`, `applyChatSnapshot`, `insertChatText`, `backspaceChatText`, `beginChatTurn`, `appendChatChunk`, `finishChatTurn`, `failChatTurn`, `scrollChat`, `chatMaxScroll`, `sliceChatLines`); `ChatPanel.tsx` stays presentational; all provider, store and consent handling stays in the reused `src/chat` services behind `controller.ts`.
+
+**Testing:** `tests/tui-chat.test.tsx` (23 tests) covers draft editing and limits, control-character rejection, streaming and failure transitions, session-switch isolation, scroll clamping and wrapping, chat key routing and consent gating, controller chat/consent/inactive/missing/clear behaviour with an injected `openChat`, and `ink-testing-library` shell tests for opening and leaving the panel, sending a question with a streamed answer, provider failures, the consent hint and `Ctrl+L`. `tests/tui.test.tsx` and `tests/tui-workspace.test.tsx` were updated for the extended keymap context and controller interface. `npm test` passes **261 tests, 258 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean.
+
+**Limitations:** chat needs a running session and a configured provider - the panel reports the problem but cannot run `repo-round ai config`; cloud consent must be granted with `Ctrl+A` (or by starting with consent), because the TUI cannot prompt mid-turn; scrolling is line-based without a scrollbar; the automated suite uses an injected assistant, so no live provider round-trip runs in CI, and the typed response quality still depends on the user's own model and credentials.
 
 ## Current Status
 
@@ -323,5 +339,6 @@ logic of its own: the shell renders persisted session state and performs the sam
 | M11E Multi-Session Management | backend complete, CLI only (`src/session/registry.ts`, `src/session/lifecycle.ts`, `tests/multi-session.test.ts`); no TUI |
 | M12B Terminal UI Foundation | complete (`src/tui/`, `tests/tui.test.tsx`): persistent Ink shell, session sidebar, panel and status bar over the session registry |
 | M12C Assessment Workspace | complete (`src/tui/workspace.ts`, `WorkspacePanel.tsx`, controller actions, `tests/tui-workspace.test.tsx`): challenge list and statuses, instructions, live countdown, test results and run/inspect/submit actions |
+| M12D Candidate Assistant in the Terminal UI | complete (`src/tui/chat.ts`, `ChatPanel.tsx`, controller chat actions, `tests/tui-chat.test.tsx`): streaming chat panel, per-session history, consent gating and view switching over the existing assistant service |
 
 Update this table at the end of each milestone.

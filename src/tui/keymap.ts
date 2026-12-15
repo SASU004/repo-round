@@ -1,3 +1,8 @@
+import {
+  backspaceChatText,
+  emptyChatState,
+  insertChatText,
+} from "./chat.js";
 import type {
   KeyLike,
   KeymapContext,
@@ -5,6 +10,8 @@ import type {
   TuiSnapshot,
   UiState,
 } from "./types.js";
+
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /**
  * Maps a raw keypress to one shell action. Pure and terminal-independent, so
@@ -17,6 +24,10 @@ export function resolveTuiAction(
 ): TuiAction | null {
   if (key.ctrl && input.toLowerCase() === "c") {
     return { type: "quit" };
+  }
+
+  if (context.view === "chat") {
+    return resolveChatAction(input, key, context);
   }
 
   // A pending submission owns the next keystroke so it cannot be confirmed by
@@ -69,6 +80,9 @@ export function resolveTuiAction(
   if (input === "s") {
     return { type: "request-submit" };
   }
+  if (input === "c") {
+    return { type: "toggle-chat" };
+  }
   if (input === "r") {
     return { type: "refresh" };
   }
@@ -77,6 +91,61 @@ export function resolveTuiAction(
   }
   if (input === "q") {
     return { type: "quit" };
+  }
+  return null;
+}
+
+/**
+ * The chat panel is a text field, so plain letters type instead of running
+ * commands. Escape returns to the workspace and quit stays on Ctrl+C.
+ */
+function resolveChatAction(
+  input: string,
+  key: KeyLike,
+  context: KeymapContext,
+): TuiAction | null {
+  if (key.escape) {
+    return { type: "close-chat" };
+  }
+  if (key.return) {
+    if (context.chatGenerating || (context.chatDraft ?? "").trim() === "") {
+      return null;
+    }
+    return { type: "chat-send" };
+  }
+  if (key.backspace || key.delete) {
+    return { type: "chat-backspace" };
+  }
+  if (key.pageUp) {
+    return { type: "chat-scroll", delta: 5 };
+  }
+  if (key.pageDown) {
+    return { type: "chat-scroll", delta: -5 };
+  }
+  if (key.upArrow) {
+    return { type: "chat-scroll", delta: 1 };
+  }
+  if (key.downArrow) {
+    return { type: "chat-scroll", delta: -1 };
+  }
+  if (key.ctrl) {
+    const lower = input.toLowerCase();
+    if (lower === "l") {
+      return { type: "chat-clear" };
+    }
+    if (lower === "u") {
+      return { type: "chat-scroll", delta: 5 };
+    }
+    if (lower === "d") {
+      return { type: "chat-scroll", delta: -5 };
+    }
+    if (lower === "a" && context.chatConsentRequired) {
+      return { type: "consent-chat" };
+    }
+    return null;
+  }
+  if (input && !CONTROL_CHARACTERS.test(input)) {
+    return { type: "chat-insert", text: input };
   }
   return null;
 }
@@ -106,7 +175,8 @@ export function moveSelection(
 
 /**
  * Starting cursor position: the active session when there is one, otherwise
- * the first row. The challenge cursor starts on the first challenge.
+ * the first row. The challenge cursor starts on the first challenge and the
+ * workspace is the initial view.
  */
 export function initialUiState(
   snapshot: TuiSnapshot,
@@ -120,17 +190,19 @@ export function initialUiState(
     ),
     challengeIndex: clampSelection(0, challengeCount),
     focus: "sidebar",
+    view: "workspace",
     helpVisible: false,
     message: null,
     pendingAction: null,
+    chat: emptyChatState(),
   };
 }
 
 /**
  * Applies a navigation action to the view state. Actions with side effects
- * (`activate-selection`, `refresh`, `quit`, assessment actions) leave the state
- * to the shell, which owns the controller, but navigation stays testable in
- * isolation.
+ * (`activate-selection`, `refresh`, `quit`, assessment actions, chat turns)
+ * leave the state to the shell, which owns the controller, but navigation stays
+ * testable in isolation.
  */
 export function reduceUiState(
   state: UiState,
@@ -171,6 +243,22 @@ export function reduceUiState(
       };
     case "cancel-submit":
       return { ...state, pendingAction: null, message: "Submission cancelled." };
+    case "toggle-chat":
+      return { ...state, view: "chat", helpVisible: false, message: null };
+    case "close-chat":
+      return { ...state, view: "workspace" };
+    case "chat-insert":
+      return { ...state, chat: insertChatText(state.chat, action.text) };
+    case "chat-backspace":
+      return { ...state, chat: backspaceChatText(state.chat) };
+    case "chat-scroll":
+      return {
+        ...state,
+        chat: {
+          ...state.chat,
+          scroll: Math.max(state.chat.scroll + action.delta, 0),
+        },
+      };
     default:
       return state;
   }

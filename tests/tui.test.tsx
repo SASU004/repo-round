@@ -51,9 +51,11 @@ import { runTerminalUi, type TerminalUiIo } from "../src/tui/run.js";
 import { buildWorkspace, challengeStatusFor, emptyWorkspace } from "../src/tui/workspace.js";
 import type {
   ActionResult,
+  ChatSnapshot,
   TuiSnapshot,
   WorkspaceSnapshot,
 } from "../src/tui/types.js";
+import type { ChatTurnEvent } from "../src/chat/index.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -137,6 +139,7 @@ function seededSnapshot(): TuiSnapshot {
 }
 
 const NO_KEYS = {
+  view: "workspace" as const,
   focus: "sidebar" as const,
   selectionIndex: 0,
   sessionCount: 2,
@@ -144,6 +147,9 @@ const NO_KEYS = {
   challengeCount: 2,
   challengeIndex: 0,
   pendingAction: null,
+  chatDraft: "",
+  chatGenerating: false,
+  chatConsentRequired: false,
 };
 
 function stubSession(overrides: Partial<AssessmentSession> = {}): AssessmentSession {
@@ -709,6 +715,22 @@ interface StubController {
   runTests(): ActionResult;
   submit(): ActionResult;
   inspectStatus(): ActionResult;
+  chat(): ChatSnapshot;
+  askChat(question: string): AsyncGenerator<ChatTurnEvent>;
+  clearChat(): ChatSnapshot;
+}
+
+function unavailableChatSnapshot(): ChatSnapshot {
+  return {
+    available: false,
+    sessionId: null,
+    assessmentId: null,
+    provider: null,
+    model: null,
+    messages: [],
+    problem: "The Candidate Assistant is not configured in this test.",
+    problemCode: null,
+  };
 }
 
 function createStubController(): StubController {
@@ -767,6 +789,17 @@ function createStubController(): StubController {
         ok: true,
         message: "State running - remaining 55m 00s",
       };
+    },
+    chat() {
+      controller.actions.push("chat");
+      return unavailableChatSnapshot();
+    },
+    async *askChat(): AsyncGenerator<ChatTurnEvent> {
+      controller.actions.push("ask");
+    },
+    clearChat() {
+      controller.actions.push("clear");
+      return unavailableChatSnapshot();
     },
   };
   return controller;

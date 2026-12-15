@@ -12,9 +12,18 @@ import {
   runSessionTests,
 } from "../session/index.js";
 import { readEvaluationReport, submitAndEvaluate } from "../evaluation/index.js";
+import {
+  askAssistant,
+  ChatError,
+  clearConversation,
+  openAssistant,
+  type AssistantSession,
+  type ChatTurnEvent,
+} from "../chat/index.js";
 import type {
   ActionResult,
   ActivationResult,
+  ChatSnapshot,
   SessionSummary,
   TuiController,
   TuiSnapshot,
@@ -26,6 +35,11 @@ import { buildWorkspace, emptyWorkspace } from "./workspace.js";
 export interface TuiControllerOptions {
   cwd: string;
   now?: () => Date;
+  /**
+   * Injected in tests so the assistant runtime, credentials and provider
+   * configuration are never touched. Defaults to the real service.
+   */
+  openChat?: (sessionDirectory: string, consent: boolean) => AssistantSession;
 }
 
 function messageOf(error: unknown): string {
@@ -243,5 +257,125 @@ export function createTuiController(options: TuiControllerOptions): TuiControlle
     }
   };
 
-  return { load, activate, workspace, runTests, submit, inspectStatus };
+  // One assistant per active session. The key is the session directory, so
+  // switching sessions can never surface another assessment's conversation.
+  const openChat =
+    options.openChat ??
+    ((directory: string, consent: boolean): AssistantSession =>
+      openAssistant(directory, { now, consent }));
+  let assistant: AssistantSession | null = null;
+  let assistantDirectory: string | null = null;
+  let assistantConsent = false;
+
+  const chat = (consent = false): ChatSnapshot => {
+    const snapshot = load();
+    const summary = snapshot.sessions.find((entry) => entry.isActive) ?? null;
+
+    const unavailable = (
+      problem: string,
+      problemCode: string | null,
+    ): ChatSnapshot => ({
+      available: false,
+      sessionId: summary?.sessionId ?? null,
+      assessmentId: null,
+      provider: null,
+      model: null,
+      messages: [],
+      problem,
+      problemCode,
+    });
+
+    if (!summary) {
+      return unavailable(
+        "No active session. Create one with repo-round start.",
+        "chat-session-missing",
+      );
+    }
+
+    if (summary.state !== "running") {
+      assistant = null;
+      assistantDirectory = null;
+      assistantConsent = false;
+      return unavailable(
+        `The assessment is ${summary.state}. The Candidate Assistant is only available while the assessment is running.`,
+        "chat-session-inactive",
+      );
+    }
+
+    const reusable =
+      assistant !== null &&
+      assistantDirectory === summary.directory &&
+      (assistantConsent || !consent);
+    if (!reusable) {
+      try {
+        assistant = openChat(summary.directory, consent);
+        assistantDirectory = summary.directory;
+        assistantConsent = consent;
+      } catch (error) {
+        assistant = null;
+        assistantDirectory = null;
+        assistantConsent = false;
+        return unavailable(
+          messageOf(error),
+          error instanceof ChatError ? error.code : null,
+        );
+      }
+    }
+
+    const session = assistant as AssistantSession;
+    return {
+      available: true,
+      sessionId: summary.sessionId,
+      assessmentId: session.session.assessmentId,
+      provider: session.profile.provider,
+      model: session.profile.model,
+      messages: session.conversation.messages,
+      problem: null,
+      problemCode: null,
+    };
+  };
+
+  const askChat = (question: string): AsyncGenerator<ChatTurnEvent> => {
+    const session = assistant;
+    if (!session) {
+      throw new ChatError(
+        "chat-session-missing",
+        "Open the chat panel with c before sending a message.",
+      );
+    }
+    return askAssistant(session, question);
+  };
+
+  const clearChat = (): ChatSnapshot => {
+    const session = assistant;
+    if (!session) {
+      return chat();
+    }
+    try {
+      session.conversation = clearConversation(
+        session.sessionDirectory,
+        session.session.assessmentId,
+        now().toISOString(),
+      );
+    } catch (error) {
+      return {
+        ...chat(),
+        problem: messageOf(error),
+        problemCode: error instanceof ChatError ? error.code : null,
+      };
+    }
+    return chat();
+  };
+
+  return {
+    load,
+    activate,
+    workspace,
+    runTests,
+    submit,
+    inspectStatus,
+    chat,
+    askChat,
+    clearChat,
+  };
 }

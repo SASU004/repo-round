@@ -32,6 +32,8 @@ export type GenerationErrorCode =
   | "test-file-target"
   | "output-exists"
   | "output-inside-repository"
+  | "output-parent-invalid"
+  | "output-parent-unwritable"
   | "transform-failed"
   | "workspace-failed"
   | "assignment-failed"

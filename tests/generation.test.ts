@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "fs";
 import { tmpdir } from "os";
-import { dirname, join, relative } from "path";
+import { dirname, join, parse, relative } from "path";
 import { after, describe, it } from "node:test";
 import { analyzeRepository } from "../src/analysis/index.js";
 import { selectChallenges } from "../src/selection/index.js";
@@ -511,5 +511,154 @@ def untouched(value: int) -> int:
 
     assert.ok(caught instanceof GenerationError);
     assert.equal(caught.code, "output-inside-repository");
+  });
+
+  it("creates the session when the repository sits directly under a filesystem root", () => {
+    // Windows reproduction: a repository at `D:\project` defaults to the
+    // session directory `D:\repo-round-session`, whose parent is the drive root
+    // that already exists and must never be created again.
+    const driveRoot = parse(tmpdir()).root;
+    let repository: string;
+    try {
+      repository = mkdtempSync(join(driveRoot, "repo-round-drive-root-"));
+    } catch {
+      // Shared POSIX CI often refuses new directories at `/`; the sibling
+      // parent cases below cover the same code path.
+      return;
+    }
+    temporaryDirectories.push(repository);
+    for (const [relativePath, content] of Object.entries(MAIN_PROJECT)) {
+      const absolutePath = join(repository, ...relativePath.split("/"));
+      mkdirSync(dirname(absolutePath), { recursive: true });
+      writeFileSync(absolutePath, content, "utf8");
+    }
+
+    const sessionDirectory = join(dirname(repository), "repo-round-session");
+    if (existsSync(sessionDirectory)) {
+      // Never disturb an assessment that already lives at the drive root.
+      return;
+    }
+    temporaryDirectories.push(sessionDirectory);
+
+    const analysis = analyzeRepository(repository);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+    const result = generateAssessment(analysis, { selectionReport: selection });
+
+    assert.equal(result.sessionDirectory, sessionDirectory);
+    assert.ok(existsSync(join(result.sessionDirectory, "assessment-manifest.json")));
+    assert.ok(existsSync(join(result.candidateWorkspace, "README.md")));
+    assert.deepEqual(
+      readdirSync(driveRoot).filter((name) => name.startsWith(".repo-round-session-")),
+      [],
+      "staging directories must be published or removed",
+    );
+  });
+
+  it("creates a missing parent chain for a custom output path", () => {
+    const { root } = createProject(MAIN_PROJECT);
+    const target = join(dirname(root), "custom", "nested", "session");
+    const analysis = analyzeRepository(root);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+
+    const result = generateAssessment(analysis, {
+      selectionReport: selection,
+      outputDirectory: target,
+    });
+
+    assert.equal(result.sessionDirectory, target);
+    assert.ok(existsSync(join(target, "assessment-manifest.json")));
+    assert.deepEqual(readdirSync(join(dirname(root), "custom", "nested")), ["session"]);
+  });
+
+  it("reuses an existing output parent directory", () => {
+    const { root } = createProject(MAIN_PROJECT);
+    const parent = join(dirname(root), "existing");
+    mkdirSync(parent, { recursive: true });
+    const target = join(parent, "session");
+    const analysis = analyzeRepository(root);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+
+    const result = generateAssessment(analysis, {
+      selectionReport: selection,
+      outputDirectory: target,
+    });
+
+    assert.equal(result.sessionDirectory, target);
+    assert.deepEqual(
+      readdirSync(parent),
+      ["session"],
+      "an existing parent is reused without leaving staging directories behind",
+    );
+  });
+
+  it("leaves an existing session directory untouched", () => {
+    const { root, outputDirectory } = createProject(MAIN_PROJECT);
+    mkdirSync(outputDirectory, { recursive: true });
+    writeFileSync(join(outputDirectory, "keep.txt"), "existing assessment\n", "utf8");
+    const analysis = analyzeRepository(root);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+
+    let caught: unknown;
+    try {
+      generateAssessment(analysis, { selectionReport: selection, outputDirectory });
+    } catch (error) {
+      caught = error;
+    }
+
+    assert.ok(caught instanceof GenerationError);
+    assert.equal(caught.code, "output-exists");
+    assert.deepEqual(readdirSync(outputDirectory), ["keep.txt"]);
+  });
+
+  it("reports an output parent that is not a directory", () => {
+    const { root } = createProject(MAIN_PROJECT);
+    const blocker = join(dirname(root), "blocker");
+    writeFileSync(blocker, "not a directory\n", "utf8");
+    const analysis = analyzeRepository(root);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+
+    let caught: unknown;
+    try {
+      generateAssessment(analysis, {
+        selectionReport: selection,
+        outputDirectory: join(blocker, "session"),
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    assert.ok(caught instanceof GenerationError);
+    assert.equal(caught.code, "output-parent-invalid");
+  });
+
+  it("removes its staging directory when publishing fails", () => {
+    const { root } = createProject(MAIN_PROJECT);
+    const target = join(dirname(root), "failing", "session");
+    const analysis = analyzeRepository(root);
+    const selection = selectChallenges(analysis, { count: 1, maxPerFile: 1 });
+
+    let caught: unknown;
+    try {
+      generateAssessment(analysis, {
+        selectionReport: selection,
+        outputDirectory: target,
+        beforePublish: () => {
+          throw new Error("publish blocked by test");
+        },
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    assert.ok(caught instanceof Error);
+    assert.equal(caught.message, "publish blocked by test");
+    assert.equal(existsSync(target), false, "a failed generation must not publish");
+    assert.deepEqual(
+      readdirSync(dirname(target)).filter((name) =>
+        name.startsWith(".repo-round-session-"),
+      ),
+      [],
+      "a failed generation must clean up its staging directory",
+    );
   });
 });

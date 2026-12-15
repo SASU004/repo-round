@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
@@ -44,6 +45,61 @@ function functionKey(functionInfo: FunctionInfo): string {
 function isInside(root: string, candidate: string): boolean {
   const path = relative(root, candidate);
   return path === "" || (!path.startsWith("..") && !isAbsolute(path));
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Returns the directory that will hold the assessment session, creating it only
+ * when it is genuinely missing.
+ *
+ * A filesystem root already exists, so it must never be handed to `mkdirSync`:
+ * on Windows `mkdirSync("D:\\", { recursive: true })` fails with `EPERM` even
+ * though the drive root is present. Repositories that live directly under a
+ * drive root (`D:\project`) put their default session directory there
+ * (`D:\repo-round-session`), so this is a normal case rather than an edge case.
+ */
+function prepareStagingParent(outputDirectory: string): string {
+  const parent = dirname(outputDirectory);
+  const existing = statSync(parent, { throwIfNoEntry: false });
+  if (existing) {
+    if (!existing.isDirectory()) {
+      throw new GenerationError(
+        "output-parent-invalid",
+        `The assessment session cannot be created because ${parent} is not a directory.`,
+      );
+    }
+    return parent;
+  }
+
+  try {
+    mkdirSync(parent, { recursive: true });
+  } catch (error) {
+    throw new GenerationError(
+      "output-parent-invalid",
+      `The parent directory ${parent} for the assessment session could not be created: ${messageOf(error)}`,
+    );
+  }
+  return parent;
+}
+
+/**
+ * Stages the assessment inside the output parent so publishing stays a single
+ * `renameSync` on one volume. `os.tmpdir()` would be cheaper to write but moves
+ * the rename across volumes, which fails with `EXDEV` on Windows.
+ */
+function createStagingDirectory(stagingParent: string): string {
+  try {
+    return mkdtempSync(join(stagingParent, ".repo-round-session-"));
+  } catch (error) {
+    throw new GenerationError(
+      "output-parent-unwritable",
+      `Repo Round could not create a staging directory in ${stagingParent}: ${messageOf(error)}. ` +
+        "Choose an output directory on a writable drive.",
+    );
+  }
 }
 
 function defaultAssessmentId(generatedAt: string): string {
@@ -235,10 +291,8 @@ export function generateAssessment(
     );
   }
 
-  mkdirSync(dirname(outputDirectory), { recursive: true });
-  const stagingDirectory = mkdtempSync(
-    join(dirname(outputDirectory), ".repo-round-session-"),
-  );
+  const stagingParent = prepareStagingParent(outputDirectory);
+  const stagingDirectory = createStagingDirectory(stagingParent);
   let published = false;
 
   try {

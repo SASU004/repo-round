@@ -10,6 +10,8 @@ interface StatusBarProps {
   message: string | null;
   helpVisible: boolean;
   columns: number;
+  progress?: string;
+  pendingAction?: "submit" | null;
 }
 
 /** Bottom status line: active session, focus, selection and last message. */
@@ -20,9 +22,20 @@ export function StatusBar({
   message,
   helpVisible,
   columns,
+  progress,
+  pendingAction,
 }: StatusBarProps): JSX.Element {
   const text = statusBarText(
-    { snapshot, focus, selected, message, columns, helpVisible },
+    {
+      snapshot,
+      focus,
+      selected,
+      message,
+      columns,
+      helpVisible,
+      progress,
+      pendingAction,
+    },
     columns - 2,
   );
   return (

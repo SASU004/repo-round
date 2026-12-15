@@ -29,9 +29,10 @@ The CLI implementation language is independent of the assessed language.
 10. **Session manager + timer** — persists metadata, computes remaining time.
 11. **Evaluator** — executes prepared existing and private generated tests per challenge and computes transparent test-based statistics.
 12. **Report generator** — writes deterministic `results/report.json` and `results/report.md`.
-13. **Terminal workspace** — optional Ink shell (`src/tui/`) with a session sidebar, content
-    panel and status bar. Presentation only: it reads the session registry and activates an
-    existing session, and every other workflow stays on the command line.
+13. **Terminal workspace** — optional Ink shell (`src/tui/`) with a session sidebar, an
+    assessment workspace (challenge list, instructions, progress, timer, test results) and a
+    status bar. It reads the session registry and calls the same assessment services as the
+    command line (tests, status, submit); every other workflow stays on the command line.
 
 CLI logic stays separate from generation logic so a future editor integration
 could reuse the core. No extension is built in the MVP.
@@ -973,25 +974,47 @@ derivation and evaluation pipeline instead of introducing a second assessment en
   TTYs with raw-mode support. Without a TTY it prints a short explanation and exits 1, so
   piped, scripted and CI invocations never hang. Every other command is unchanged.
 - Components are presentational. `src/tui/controller.ts` is the only TUI module that touches
-  the session registry (`findSessionRoot`, `defaultSessionRoot`, `listSessions`,
-  `activateSession`); `keymap.ts` maps keys to actions plus the pure navigation reducer;
-  `layout.ts` holds truncation, sidebar sizing and list windowing; `format.ts` builds the
-  sidebar rows, panel lines and status text. `AppShell.tsx` owns view state only and receives a
-  `TuiController`, so it can be rendered against a stub in tests.
-- The shell is persistent: header, session sidebar, content panel, status bar and shortcut
-  line. The sidebar lists every known session with its active marker and state; the content
-  panel shows the selected session's persisted facts (state, remaining time, challenge count,
-  created time, directory) or the shortcut list. No challenge, test, report or chat screens
-  exist yet, and the panel says so.
-- Keys: `Up`/`k` and `Down`/`j` move the session cursor, `Enter` activates the selected session,
-  `Tab` toggles focus between sidebar and panel, `r` reloads from disk, `?` toggles the
-  shortcut list, `Esc` closes it, and `q`/Ctrl+C exit. Moving the cursor never writes anything;
-  only `Enter` changes the registry's active identifier.
+  the session registry or the assessment services (`findSessionRoot`, `defaultSessionRoot`,
+  `listSessions`, `activateSession`, `loadSession`, `getSessionStatus`, `runSessionTests`,
+  `readEvaluationReport`, `submitAndEvaluate`); `workspace.ts` is a pure projection from
+  session + manifest + report into the workspace view model (`buildWorkspace`,
+  `challengeStatusFor`, `emptyWorkspace`); `keymap.ts` maps keys to actions plus the pure
+  navigation and submit-confirmation reducer; `layout.ts` holds truncation, sidebar sizing and
+  list windowing; `format.ts` builds the sidebar rows, workspace header, challenge rows,
+  instructions, test summary and status text. `AppShell.tsx` owns view state only and receives
+  a `TuiController`, so it can be rendered against a stub in tests.
+- The shell is persistent: header, session sidebar, assessment workspace, status bar and
+  shortcut line. The sidebar lists every known session with its active marker and state; the
+  workspace always describes the **active** session: session state, difficulty, live countdown,
+  challenge progress, the challenge list with per-challenge status, the selected challenge's
+  candidate-facing description and instructions, and the last test run plus written report
+  summary. The shortcut list replaces the workspace body while help is open.
+- Challenge statuses come from `workspace.ts`, never from the components: a written
+  `results/report.json` is authoritative (`completed`→completed, `partial`→in progress,
+  `failed`→failed, `blocked`/`no-tests`→pending); without a report a running or paused session
+  shows every challenge as in progress, and nothing is called complete or failed yet. Statuses
+  are therefore exact only after evaluation.
+- The countdown is derived per frame from the persisted deadline via `remainingMilliseconds`
+  and `formatRemaining`, and the shell re-renders once a second only while the session is
+  running. When the countdown reaches zero the shell reloads once, which lets `loadSession`
+  reconcile the session to `expired`; a paused session shows its frozen remaining time.
+- Keystrokes are mapped to actions, not side effects. `Up`/`k` and `Down`/`j` move the session
+  cursor in the sidebar or the challenge cursor in the workspace depending on focus, `Enter`
+  activates the session under the cursor, `Tab` toggles focus, `t` runs the assessment tests,
+  `i` reports assessment status, `s` asks for submission confirmation (`y` confirms, `n` or
+  `Esc` cancels), `r` reloads from disk, `?` toggles help, and `q`/Ctrl+C exit.
+- Assessment actions run the same services as `repo-round test`, `status` and `submit`
+  (`runSessionTests`, `getSessionStatus`, `submitAndEvaluate`). They are synchronous, so the
+  shell paints a busy message first and runs the work on the next tick, then replaces the
+  snapshot and workspace from the refreshed state without restarting. An action with no active
+  session, or a failing service, is reported in the status bar instead of crashing the shell.
+- The AI candidate assistant (`repo-round chat`) is deliberately absent from the workspace.
 - Resizing is handled by `useTerminalSize`, which listens for stdout `resize` events and falls
   back to 80x24 when the stream reports no size. Below 40 columns by 12 rows the shell shows a
   resize hint, and every row is clipped with `truncateText` so no frame wraps unpredictably.
-- Exit unmounts Ink, which restores the cursor and raw-mode state. A corrupt registry or a
-  failed activation is reported in the panel and status bar instead of crashing the shell.
+- Exit unmounts Ink, which restores the cursor and raw-mode state. A corrupt registry, a
+  missing manifest or report, or a failed activation is reported in the workspace and status
+  bar instead of crashing the shell.
 
 ## Evaluation and Reporting
 

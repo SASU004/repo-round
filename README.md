@@ -87,19 +87,27 @@ not require a specific IDE or extension.
 
 ## Terminal workspace (optional)
 
-`repo-round ui` opens an interactive workspace built with Ink: a persistent shell with a
-session sidebar, a content panel, a status bar and a shortcut line. It reads and activates
-existing sessions only, requires an interactive terminal, and leaves every other command
-untouched.
+`repo-round ui` opens an interactive assessment workspace built with Ink: a persistent
+shell with a session sidebar, a challenge workspace, a status bar and a shortcut line. The
+workspace shows the active session's state, difficulty, live countdown and progress, every
+challenge with its status, the selected challenge's instructions, and the last test run plus
+the written report. It calls the same services as `test`, `status` and `submit`, requires an
+interactive terminal, and leaves every other command untouched.
 
 | Key | Action |
 | --- | --- |
-| `Up` / `k`, `Down` / `j` | Move the session cursor |
+| `Up` / `k`, `Down` / `j` | Move the session cursor, or the challenge cursor when the workspace has focus |
 | `Enter` | Switch to the selected session |
-| `Tab` | Toggle focus between the sidebar and the panel |
-| `r` | Reload sessions from disk |
+| `Tab` | Toggle focus between the sidebar and the workspace |
+| `t` | Run the assessment tests |
+| `i` | Inspect assessment status |
+| `s`, then `y` | Submit and evaluate the assessment (`n` or `Esc` cancels) |
+| `r` | Reload sessions and assessment state |
 | `?` / `Esc` | Show or close the shortcut list |
 | `q` / `Ctrl+C` | Exit the workspace |
+
+Challenge statuses are exact only after the assessment is evaluated; before that, every
+challenge in a running or paused session is shown as in progress.
 
 ## AI configuration (optional)
 

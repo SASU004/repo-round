@@ -5,6 +5,8 @@ import { join } from "path";
 import { after, describe, it } from "node:test";
 import { render } from "ink-testing-library";
 
+import type { EvaluationReport } from "../src/evaluation/index.js";
+import type { ManifestChallenge } from "../src/generation/index.js";
 import {
   createRunningSession,
   defaultSessionRoot,
@@ -13,15 +15,21 @@ import {
   registerSession,
   sessionDirectoryFor,
   writeSessionAtomic,
+  type AssessmentSession,
   type SessionTestInfo,
 } from "../src/session/index.js";
 import { AppShell } from "../src/tui/AppShell.js";
 import { createTuiController } from "../src/tui/controller.js";
 import {
+  challengeDetailLines,
+  challengeRow,
   helpLines,
-  sessionDetailLines,
+  progressSummary,
   sessionRow,
   statusBarText,
+  testSummaryLines,
+  timerText,
+  workspaceHeaderLines,
 } from "../src/tui/format.js";
 import {
   clampSelection,
@@ -40,7 +48,12 @@ import {
 } from "../src/tui/layout.js";
 import { NON_INTERACTIVE_UI_MESSAGE, terminalUiHelpText } from "../src/tui/messages.js";
 import { runTerminalUi, type TerminalUiIo } from "../src/tui/run.js";
-import type { TuiSnapshot } from "../src/tui/types.js";
+import { buildWorkspace, challengeStatusFor, emptyWorkspace } from "../src/tui/workspace.js";
+import type {
+  ActionResult,
+  TuiSnapshot,
+  WorkspaceSnapshot,
+} from "../src/tui/types.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -128,7 +141,133 @@ const NO_KEYS = {
   selectionIndex: 0,
   sessionCount: 2,
   helpVisible: false,
+  challengeCount: 2,
+  challengeIndex: 0,
+  pendingAction: null,
 };
+
+function stubSession(overrides: Partial<AssessmentSession> = {}): AssessmentSession {
+  return {
+    schemaVersion: 1,
+    assessmentId: "assessment-alpha",
+    state: "running",
+    createdAt: "2026-03-01T09:00:00.000Z",
+    startedAt: "2026-03-01T09:00:00.000Z",
+    deadline: "2026-03-01T10:00:00.000Z",
+    durationMinutes: 60,
+    updatedAt: "2026-03-01T09:00:00.000Z",
+    submittedAt: null,
+    expiredAt: null,
+    lateSubmission: false,
+    failureMessage: null,
+    repositoryRoot: null,
+    candidateWorkspace: "candidate-workspace",
+    manifestPath: "assessment-manifest.json",
+    challengeCount: 2,
+    testing: {
+      framework: "pytest",
+      command: null,
+      available: true,
+      generatedTests: 2,
+    },
+    lastTestRun: null,
+    difficulty: "medium",
+    ...overrides,
+  };
+}
+
+function stubManifestChallenge(id: string, title: string): ManifestChallenge {
+  return {
+    challengeId: id,
+    filePath: "sample.py",
+    qualifiedName: `sample.${id}`,
+    functionName: id,
+    description: {
+      title,
+      filePath: "sample.py",
+      qualifiedName: `sample.${id}`,
+      functionName: id,
+      parentClass: null,
+      signature: `def ${id}()`,
+      decorators: [],
+      documentedBehavior: `Implement the ${title.toLowerCase()}.`,
+      classContext: null,
+      informationSufficient: true,
+      informationNote: "Use the existing helpers.",
+      implementationRequirements: ["Keep the signature unchanged."],
+      relatedTests: [],
+      ai: null,
+    },
+  } as unknown as ManifestChallenge;
+}
+
+function stubWorkspace(overrides: Partial<WorkspaceSnapshot> = {}): WorkspaceSnapshot {
+  const workspace = buildWorkspace({
+    session: stubSession(),
+    summary: seededSnapshot().sessions[0],
+    manifest: {
+      challenges: [
+        stubManifestChallenge("one", "Challenge one"),
+        stubManifestChallenge("two", "Challenge two"),
+      ],
+    },
+    report: null,
+    testsAvailable: true,
+    testAvailabilityReason: "ready",
+    workspaceExists: true,
+    problem: null,
+  });
+  return { ...workspace, ...overrides };
+}
+
+function completedReport(): EvaluationReport {
+  return {
+    schemaVersion: 1,
+    generatedAt: "2026-03-01T10:00:00.000Z",
+    assessmentId: "assessment-alpha",
+    projectTitle: "Demo",
+    overallStatus: "completed",
+    testReportAvailable: true,
+    testFramework: "pytest",
+    session: {
+      finalState: "submitted",
+      startedAt: "2026-03-01T09:00:00.000Z",
+      submittedAt: "2026-03-01T09:50:00.000Z",
+      deadline: "2026-03-01T10:00:00.000Z",
+      durationMinutes: 60,
+      expired: false,
+    },
+    time: {} as never,
+    summary: {
+      totalChallenges: 2,
+      challengesWithTests: 2,
+      completedChallenges: 1,
+      partialChallenges: 0,
+      failedChallenges: 1,
+    } as never,
+    scoring: {} as never,
+    challenges: [
+      {
+        challengeId: "one",
+        status: "completed",
+        totalTests: 3,
+        passedTests: 3,
+        failedTests: 0,
+        notes: [],
+      },
+      {
+        challengeId: "two",
+        status: "failed",
+        totalTests: 2,
+        passedTests: 0,
+        failedTests: 2,
+        notes: ["Retry the edge case."],
+      },
+    ] as never,
+    executionErrors: [],
+    limitations: [],
+  };
+}
 
 async function waitForFrame(
   instance: { lastFrame: () => string | undefined },
@@ -290,26 +429,64 @@ describe("terminal UI presentation", () => {
     assert.strictEqual(sessionRow(alpha, 8), "* alpha…");
   });
 
-  it("describes the selected session without leaking assessment screens", () => {
-    const snapshot = seededSnapshot();
-    const lines = sessionDetailLines(snapshot.sessions[0], snapshot, 80).map(
-      (line) => line.text,
-    );
-    assert(lines.includes("alpha (active)"));
-    assert(lines.some((line) => line.includes("State        running")));
-    assert(lines.some((line) => line.includes("Remaining    55m 00s")));
-    assert(lines.some((line) => line.includes("later milestones")));
-    assert(!lines.some((line) => /chat/i.test(line) && /open/i.test(line)));
+  it("describes the active session, timer and challenge progress", () => {
+    const workspace = stubWorkspace();
+    const header = workspaceHeaderLines(workspace, NOW(), 100).map((line) => line.text);
+    assert.match(header[0], /alpha/);
+    assert.match(header[0], /running/);
+    assert.match(header[0], /medium/);
+    assert.match(header[0], /55m 00s left/);
+    assert.match(header[1], /completed 0\/2/);
+    assert.match(header[1], /in progress 2/);
+    assert.match(timerText(workspace.session, NOW()), /55m 00s left/);
   });
 
-  it("explains empty and broken states", () => {
-    const empty = sessionDetailLines(null, { ...seededSnapshot(), sessions: [] }, 80);
-    assert.strictEqual(empty[0].text, "No session selected");
+  it("shows the challenge list, instructions and test results", () => {
+    const workspace = stubWorkspace();
+    const [first, second] = workspace.challenges;
+    assert.strictEqual(first.title, "Challenge one");
+    assert.strictEqual(first.status, "in-progress");
+    assert.match(challengeRow(first, true, 60), /^> 1\. Challenge one {2}\[in progress\]/);
+    assert.match(challengeRow(second, false, 60), /^ +2\. Challenge two/);
+
+    const detail = challengeDetailLines(first, 100)
+      .map((line) => line.text)
+      .join("\n");
+    assert.match(detail, /Challenge one/);
+    assert.match(detail, /sample\.py::one/);
+    assert.match(detail, /Implement the challenge one\./);
+    assert.match(detail, /Keep the signature unchanged\./);
+    assert.match(detail, /Use the existing helpers\./);
+  });
+
+  it("summarises tests and the written report", () => {
+    const workspace = stubWorkspace({ report: completedReport() });
+    const lines = testSummaryLines(workspace, 100)
+      .map((line) => line.text)
+      .join("\n");
+    assert.match(lines, /Tests {8}pytest/);
+    assert.match(lines, /Last run {5}no tests run yet/);
+    assert.match(lines, /Report {7}completed/);
+  });
+
+  it("explains empty, broken and expiry states", () => {
+    const empty = workspaceHeaderLines(emptyWorkspace(null), NOW(), 80);
+    assert.strictEqual(empty[0].text, "No active session");
     assert(empty.some((line) => line.text.includes("repo-round start --session")));
 
-    const broken = sessionDetailLines(null, { ...seededSnapshot(), problem: "bad registry" }, 80);
+    const broken = workspaceHeaderLines(emptyWorkspace("bad registry"), NOW(), 80);
+    assert.strictEqual(broken[0].text, "Assessment unavailable");
     assert.strictEqual(broken[1].text, "bad registry");
     assert.strictEqual(broken[1].tone, "error");
+
+    assert.strictEqual(
+      timerText(stubSession({ deadline: "2026-03-01T09:00:00.000Z" }), NOW()),
+      "time expired",
+    );
+    assert.strictEqual(
+      timerText(stubSession({ state: "paused", pausedRemainingMs: 5 * 60_000 }), NOW()),
+      "5m 00s (paused)",
+    );
   });
 
   it("summarises state in the status bar", () => {
@@ -338,7 +515,7 @@ describe("terminal UI presentation", () => {
     const text = helpLines(80)
       .map((line) => line.text)
       .join("\n");
-    for (const token of ["Enter", "Tab", "Esc", "Ctrl+C", "this list"]) {
+    for (const token of ["Enter", "Tab", "Esc", "Ctrl+C", "same services"]) {
       assert(text.includes(token), `missing ${token}`);
     }
   });
@@ -453,7 +630,7 @@ describe("terminal UI shell", () => {
     assert(!frame.includes("Keyboard shortcuts"));
 
     instance.stdin.write("r");
-    await waitForFrame(instance, (text) => text.includes("Sessions reloaded"));
+    await waitForFrame(instance, (text) => text.includes("Assessment reloaded"));
     assert.strictEqual(controller.loads >= 2, true);
     instance.unmount();
   });
@@ -521,12 +698,17 @@ describe("terminal UI entry point", () => {
 interface StubController {
   activated: string[];
   loads: number;
+  actions: string[];
   load(): TuiSnapshot;
   activate(sessionId: string): {
     snapshot: TuiSnapshot;
     ok: boolean;
     message: string;
   };
+  workspace(): WorkspaceSnapshot;
+  runTests(): ActionResult;
+  submit(): ActionResult;
+  inspectStatus(): ActionResult;
 }
 
 function createStubController(): StubController {
@@ -534,6 +716,7 @@ function createStubController(): StubController {
   const controller: StubController = {
     activated: [],
     loads: 0,
+    actions: [],
     load() {
       controller.loads += 1;
       const base = seededSnapshot();
@@ -553,6 +736,36 @@ function createStubController(): StubController {
         snapshot: controller.load(),
         ok: true,
         message: `Switched to "${sessionId}".`,
+      };
+    },
+    workspace() {
+      return stubWorkspace();
+    },
+    runTests() {
+      controller.actions.push("tests");
+      return {
+        snapshot: controller.load(),
+        workspace: stubWorkspace(),
+        ok: true,
+        message: "Tests passed.",
+      };
+    },
+    submit() {
+      controller.actions.push("submit");
+      return {
+        snapshot: controller.load(),
+        workspace: stubWorkspace({ report: completedReport() }),
+        ok: true,
+        message: "Assessment submitted and evaluated.",
+      };
+    },
+    inspectStatus() {
+      controller.actions.push("status");
+      return {
+        snapshot: controller.load(),
+        workspace: stubWorkspace(),
+        ok: true,
+        message: "State running - remaining 55m 00s",
       };
     },
   };

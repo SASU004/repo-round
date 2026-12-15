@@ -1,9 +1,18 @@
-import type { SessionState } from "../session/index.js";
+import type { ChallengeDescription } from "../assignment/types.js";
+import type { ManifestChallenge } from "../generation/index.js";
+import type { EvaluationReport } from "../evaluation/index.js";
+import type { DifficultyLevel } from "../plan/types.js";
+import type {
+  AssessmentSession,
+  SessionState,
+  SessionTestRun,
+} from "../session/index.js";
 
-/** Panels the shell can focus; the shell keeps both visible at all times. */
 export type TuiFocus = "sidebar" | "content";
 
-/** One row in the sidebar, derived from persisted session metadata. */
+/** Coarse challenge status shown in the workspace list. */
+export type ChallengeStatus = "pending" | "in-progress" | "completed" | "failed";
+
 export interface SessionSummary {
   sessionId: string;
   state: SessionState | "unknown";
@@ -12,16 +21,47 @@ export interface SessionSummary {
   isActive: boolean;
   createdAt: string;
   directory: string;
-  /** Populated when the session directory could not be read; never thrown. */
   error: string | null;
 }
 
-/** Everything the shell needs to draw one frame. */
 export interface TuiSnapshot {
   root: string;
   activeSessionId: string | null;
   sessions: SessionSummary[];
-  /** Set when the session registry itself could not be read. */
+  problem: string | null;
+}
+
+/** One challenge row plus the candidate-facing detail for the selected one. */
+export interface ChallengeView {
+  challengeId: string;
+  index: number;
+  title: string;
+  filePath: string;
+  qualifiedName: string;
+  functionName: string;
+  difficulty: DifficultyLevel | null;
+  status: ChallengeStatus;
+  description: ChallengeDescription | null;
+  /** Per-challenge test counts, available once the assessment is evaluated. */
+  tests: { total: number; passed: number; failed: number } | null;
+  notes: string[];
+}
+
+/**
+ * Everything the assessment workspace renders for the active session. Built by
+ * the controller from persisted session, manifest and report data, so the
+ * components stay purely presentational.
+ */
+export interface WorkspaceSnapshot {
+  session: AssessmentSession | null;
+  summary: SessionSummary | null;
+  challenges: ChallengeView[];
+  report: EvaluationReport | null;
+  lastTestRun: SessionTestRun | null;
+  testsAvailable: boolean;
+  testAvailabilityReason: string;
+  workspaceExists: boolean;
+  manifestAvailable: boolean;
   problem: string | null;
 }
 
@@ -31,33 +71,48 @@ export interface ActivationResult {
   message: string;
 }
 
-/**
- * The shell never touches the filesystem. Every read or write of session state
- * goes through this interface so components stay presentational.
- */
+export interface ActionResult {
+  snapshot: TuiSnapshot;
+  workspace: WorkspaceSnapshot;
+  ok: boolean;
+  message: string;
+}
+
 export interface TuiController {
   load(): TuiSnapshot;
   activate(sessionId: string): ActivationResult;
+  /** Active-session assessment state, including challenges and test results. */
+  workspace(): WorkspaceSnapshot;
+  runTests(): ActionResult;
+  submit(): ActionResult;
+  inspectStatus(): ActionResult;
 }
 
-/** Pure, serialisable view state so navigation can be tested without Ink. */
 export interface UiState {
   selectionIndex: number;
+  challengeIndex: number;
   focus: TuiFocus;
   helpVisible: boolean;
   message: string | null;
+  /** Set while a destructive action waits for `y`/`n` confirmation. */
+  pendingAction: "submit" | null;
 }
 
 export type TuiAction =
   | { type: "quit" }
   | { type: "move-selection"; delta: 1 | -1 }
+  | { type: "move-challenge"; delta: 1 | -1 }
   | { type: "activate-selection" }
   | { type: "toggle-focus" }
   | { type: "refresh" }
   | { type: "toggle-help" }
-  | { type: "close-help" };
+  | { type: "close-help" }
+  | { type: "run-tests" }
+  | { type: "inspect-status" }
+  | { type: "request-submit" }
+  | { type: "cancel-submit" }
+  | { type: "confirm-submit" };
 
-/** The subset of Ink's key object the keymap needs. */
 export interface KeyLike {
   upArrow?: boolean;
   downArrow?: boolean;
@@ -73,4 +128,13 @@ export interface KeymapContext {
   selectionIndex: number;
   sessionCount: number;
   helpVisible: boolean;
+  challengeCount: number;
+  challengeIndex: number;
+  pendingAction: "submit" | null;
 }
+
+/** Minimal shape needed to project plan challenges into the workspace. */
+export type WorkspaceManifest = {
+  challenges: ManifestChallenge[];
+  difficulty?: DifficultyLevel;
+};

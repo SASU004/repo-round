@@ -7,21 +7,25 @@ export function terminalUiHelpText(): string {
   return `Usage:
   repo-round ui
 
-Opens a full-screen workspace with a persistent shell, a session sidebar, a
-content panel and a status bar. Requires an interactive terminal (TTY); every
-command line workflow keeps working without it.
+Opens the assessment workspace: a persistent shell with a session sidebar, a
+challenge list with statuses, the selected challenge's instructions, a live
+countdown, test results and a status bar. Requires an interactive terminal
+(TTY); every command line workflow keeps working without it.
 
 Keys:
-  Up / k          Move the session cursor up
-  Down / j        Move the session cursor down
+  Up / k          Move the session cursor, or the challenge cursor
+  Down / j        Move down in the focused pane
   Enter           Switch to the selected session
-  Tab             Toggle focus between the sidebar and the content panel
-  r               Reload sessions from disk
+  Tab             Toggle focus between sessions and challenges
+  t               Run the assessment tests
+  i               Inspect assessment status
+  s, then y       Submit and evaluate the assessment
+  r               Reload sessions and assessment state
   ?               Show or hide the shortcut list
-  Esc             Close the shortcut list
+  Esc             Close the shortcut list or cancel a submission
   q / Ctrl+C      Exit the workspace
 
-The workspace only reads and activates existing sessions. Create, pause,
-resume and complete them with the non-interactive commands.
+Assessment actions call the same services as the CLI commands. The AI chat
+interface is not part of this workspace yet.
 `;
 }

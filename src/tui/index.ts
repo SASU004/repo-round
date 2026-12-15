@@ -1,14 +1,24 @@
 export { AppShell, type AppShellProps } from "./AppShell.js";
-export { ContentPanel } from "./components/ContentPanel.js";
+export { ChallengeList } from "./components/ChallengeList.js";
+export { DetailLines } from "./components/DetailLines.js";
 export { Sidebar } from "./components/Sidebar.js";
 export { StatusBar } from "./components/StatusBar.js";
+export { WorkspacePanel } from "./components/WorkspacePanel.js";
 export { createTuiController, type TuiControllerOptions } from "./controller.js";
 export {
+  challengeCounts,
+  challengeDetailLines,
+  challengeRow,
+  challengeStatusLabel,
+  difficultyLabel,
   helpLines,
-  sessionDetailLines,
+  progressSummary,
   sessionRow,
   SHORTCUT_HINT,
   statusBarText,
+  testSummaryLines,
+  timerText,
+  workspaceHeaderLines,
   type DetailLine,
   type StatusBarInput,
 } from "./format.js";
@@ -19,6 +29,7 @@ export {
   moveSelection,
   reduceUiState,
   resolveTuiAction,
+  selectedChallenge,
   selectedSession,
 } from "./keymap.js";
 export {
@@ -36,8 +47,12 @@ export {
   runTerminalUi,
   type TerminalUiIo,
 } from "./run.js";
+export { buildWorkspace, challengeStatusFor, emptyWorkspace } from "./workspace.js";
 export type {
+  ActionResult,
   ActivationResult,
+  ChallengeStatus,
+  ChallengeView,
   KeyLike,
   KeymapContext,
   SessionSummary,
@@ -46,4 +61,6 @@ export type {
   TuiFocus,
   TuiSnapshot,
   UiState,
+  WorkspaceManifest,
+  WorkspaceSnapshot,
 } from "./types.js";

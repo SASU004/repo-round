@@ -284,6 +284,22 @@ logic of its own: the shell renders persisted session state and performs the sam
 
 **Limitations:** the workspace only lists, inspects and activates sessions - create, pause, resume and complete stay on the command line; no assessment, test, report or chat screens exist yet; the TTY gate means headless CI cannot exercise the real terminal loop, so interaction is proven by simulated keypresses; resizing is verified by the size hook and layout maths rather than a live resize event; and adding Ink brings React and the `yoga-layout` WASM renderer in as runtime dependencies.
 
+## M12C — Assessment Workspace in the Terminal UI (implemented)
+
+- [x] Workspace projection (`src/tui/workspace.ts`): pure `buildWorkspace`/`challengeStatusFor`/`emptyWorkspace` mapping the persisted session, manifest and evaluation report into challenge rows with status, tests and instructions. A written report is authoritative (`completed`, `partial`, `failed`, `blocked`, `no-tests`); before evaluation, running or paused sessions show every challenge as in progress.
+- [x] Assessment panel (`src/tui/components/WorkspacePanel.tsx`, `ChallengeList.tsx`, `DetailLines.tsx`): active session state, difficulty, live countdown, challenge progress, a navigable challenge list with status badges, the selected challenge's documented behaviour, requirements and related tests, plus the last test run and report summary. Replaces the old `ContentPanel`.
+- [x] Controller actions (`src/tui/controller.ts`): `workspace()`, `runTests()`, `submit()` and `inspectStatus()` call the same services as `repo-round test`, `submit` and `status` (`loadSession`, `getSessionStatus`, `runSessionTests`, `readEvaluationReport`, `submitAndEvaluate`), returning refreshed snapshot + workspace instead of throwing.
+- [x] Live timer: countdown derived per frame from the persisted deadline, re-rendered once a second only while running, frozen while paused, and one reload at zero so `loadSession` reconciles the session to `expired`.
+- [x] Keys and confirmation (`src/tui/keymap.ts`, `src/tui/format.ts`): `Tab` focus, `Up`/`k` and `Down`/`j` for sessions or challenges depending on focus, `t` tests, `i` status, `s` then `y`/`n`/`Esc` submit confirmation, `r` reload, `?` help.
+- [x] Actions paint a busy message then run on the next tick, replacing shell state without restarting; failures and a missing active session are reported in the status bar.
+- [x] Help text and `repo-round ui` documentation updated in `src/tui/messages.ts`, README, ARCHITECTURE and this plan.
+
+**Implementation:** components stay presentational; every session/report read and every assessment action lives in `controller.ts`. The workspace always describes the **active** session, so an action can never target a session that is only selected in the sidebar.
+
+**Testing:** `tests/tui-workspace.test.tsx` covers status derivation from reports and session state, workspace building and empty states, timer text for running/expired/paused sessions, progress and report formatting, challenge navigation and clamping, submit-confirmation gating, controller workspace/action behaviour against seeded sessions, and `ink-testing-library` shell tests for challenge navigation, `t`/`i`, `s`+`n`/`y`, and deadline reconciliation. `tests/tui.test.tsx` was updated for the new panel, help text and controller interface. `npm test` passes **238 tests, 235 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean.
+
+**Limitations:** statuses are exact only after evaluation; the challenge list shows the manifest's recorded difficulty rather than a per-challenge recommendation; actions are synchronous and briefly block the render loop; creating, pausing and resuming sessions stays on the command line; the AI candidate assistant is not part of the workspace.
+
 ## Current Status
 
 | Milestone | Status |
@@ -305,6 +321,7 @@ logic of its own: the shell renders persisted session state and performs the sam
 | M11 Difficulty-Aware Interconnected Assessment Engine | implemented (`src/plan/`, `--difficulty`) |
 | M11D Multi-Component Ownership, Extended Dependencies & Combination Tests | complete (`tests/m11d.test.ts`) |
 | M11E Multi-Session Management | backend complete, CLI only (`src/session/registry.ts`, `src/session/lifecycle.ts`, `tests/multi-session.test.ts`); no TUI |
-| M12B Terminal UI Foundation | persistent Ink shell, session sidebar, content panel and status bar over the session registry (`src/tui/`, `tests/tui.test.tsx`); no assessment screens |
+| M12B Terminal UI Foundation | complete (`src/tui/`, `tests/tui.test.tsx`): persistent Ink shell, session sidebar, panel and status bar over the session registry |
+| M12C Assessment Workspace | complete (`src/tui/workspace.ts`, `WorkspacePanel.tsx`, controller actions, `tests/tui-workspace.test.tsx`): challenge list and statuses, instructions, live countdown, test results and run/inspect/submit actions |
 
 Update this table at the end of each milestone.

@@ -96,12 +96,19 @@ export function appendChatChunk(
   return { ...state, pending: (state.pending ?? "") + text, scroll: 0 };
 }
 
-/** Replaces the optimistic turn with the conversation the service persisted. */
+/**
+ * Replaces the optimistic turn with the conversation the service persisted.
+ * Ignored when no turn is in flight, which is how a late result from a
+ * previously active session is dropped instead of overwriting the new one.
+ */
 export function finishChatTurn(
   state: ChatViewState,
   conversation: ChatConversation,
   notice: string | null = null,
 ): ChatViewState {
+  if (!state.generating) {
+    return state;
+  }
   return {
     ...state,
     messages: conversation.messages,
@@ -117,6 +124,9 @@ export function failChatTurn(
   state: ChatViewState,
   message: string,
 ): ChatViewState {
+  if (!state.generating) {
+    return state;
+  }
   return {
     ...state,
     pending: null,

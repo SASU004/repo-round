@@ -1010,6 +1010,9 @@ derivation and evaluation pipeline instead of introducing a second assessment en
   shell paints a busy message first and runs the work on the next tick, then replaces the
   snapshot and workspace from the refreshed state without restarting. An action with no active
   session, or a failing service, is reported in the status bar instead of crashing the shell.
+  The active session id is captured when the action is scheduled; if the active session changes
+  before the deferred tick runs, the action is cancelled with a status-bar message instead of
+  running against a different assessment.
 - The Candidate Assistant is a second view in the same shell (`TuiView`), not a second
   assistant. `controller.chat(consent?)` opens `openAssistant` for the active session
   directory, `controller.askChat(question)` returns the `askAssistant` async generator, and
@@ -1017,6 +1020,8 @@ derivation and evaluation pipeline instead of introducing a second assessment en
   assistant, keyed by session directory and consent, so provider configuration, context
   retrieval, guardrails and persistence are exactly those of `repo-round chat`. The TUI never
   builds prompts, reads candidate files or writes `conversations/assistant.json` itself.
+  `clearChat` refreshes the active session first, so a cached assistant from a session that is
+  no longer active can never be cleared by mistake.
 - `src/tui/chat.ts` holds the chat view reducers: `emptyChatState`, `applyChatSnapshot`,
   `insertChatText`/`backspaceChatText` (control characters stripped, draft capped at the
   assistant's question limit), `beginChatTurn`/`appendChatChunk`/`finishChatTurn`/`failChatTurn`
@@ -1028,11 +1033,33 @@ derivation and evaluation pipeline instead of introducing a second assessment en
   and the rendered window cannot disagree.
 - Streaming is asynchronous: the question appears immediately with a `thinking...` placeholder,
   chunks append to the pending turn, and the persisted conversation replaces it on `complete`.
-  A monotonically increasing turn id causes late events from an abandoned turn to be ignored.
+  A monotonically increasing turn id causes late events from an abandoned turn to be ignored,
+  switching the active session also increments it and resets the panel, and
+  `finishChatTurn`/`failChatTurn` ignore results when no turn is in flight. Together these stop a
+  reply streamed for one assessment from ever landing in another assessment's panel.
   `failed` events, thrown `ChatError`s (missing/finished session, consent, provider, store) and
   unavailable snapshots become panel errors; nothing throws out of the input handler. Cloud
   providers still require explicit consent, granted with `Ctrl+A` because the TUI cannot prompt
   mid-turn.
+- The shell is resize-aware: `useTerminalSize` (`src/tui/hooks/useTerminalSize.ts`) subscribes
+  to stdout `resize`, reads `columns`/`rows` with a `FALLBACK` of 80x24 and guards against
+  streams that do not report dimensions, and the root box is pinned to the live size. Below
+  `MIN_COLUMNS`/`MIN_ROWS` (40x12) `isTooSmall` short-circuits to a plain "Terminal too small"
+  screen, so every layout budget downstream can assume a usable width. Titles, footer hints and
+  status-bar segments are truncated with `truncateText`, and chat bodies wrap with `wrapText`.
+- Exiting is deliberate: `src/index.ts` assigns `process.exitCode` and never calls
+  `process.exit`; `run.ts` renders with `exitOnCtrlC: false` so `Ctrl+C` is handled by the
+  keymap, awaits `waitUntilExit()`, and only then returns. `AppShell.quit()` runs its optional
+  `onExit` hook before Ink unmounts. Because `askAssistant` persists a conversation only when a
+  turn completes, quitting mid-stream cannot write a partial turn or corrupt session metadata.
+- Multi-session behaviour is verified end to end by `tests/tui-integration.test.tsx` against the
+  real registry, session store and conversation store with an injected assistant: coexisting
+  sessions list independently, switching restores the correct challenges and remaining time,
+  assessment actions only rewrite the active session's metadata, chat history and `Ctrl+L`
+  clearing stay per session, paused/expired/completed sessions report the assistant as
+  unavailable while a running session keeps working, provider failures leave session state
+  byte-identical, a late turn is dropped after a switch, and the CLI `sessions`/`status`
+  commands still work on the same repository afterwards.
 - Chat keys are view-scoped: inside the panel plain letters insert text, `Enter` sends, `Backspace`
   edits, `Up`/`Down` and `PgUp`/`PgDn` (or `Ctrl+U`/`Ctrl+D`) scroll, `Ctrl+L` clears the
   session's history, `Ctrl+A` consents, `Esc` returns to the workspace, and `Ctrl+C` still quits.

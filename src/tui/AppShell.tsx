@@ -139,15 +139,28 @@ export function AppShell({ controller, onExit }: AppShellProps): JSX.Element {
    */
   const startTask = useCallback(
     (label: string, run: () => ActionResult) => {
+      // Captured now so a session switch during the deferred tick cannot make
+      // the action run against a different assessment than the one on screen.
+      const target = snapshot.activeSessionId;
       setBusy(label);
       setState((current) => ({ ...current, message: label, pendingAction: null }));
       setTimeout(() => {
+        if (controller.load().activeSessionId !== target) {
+          setBusy(null);
+          setState((current) => ({
+            ...current,
+            message:
+              "The active session changed, so that action was cancelled. Run it again.",
+            pendingAction: null,
+          }));
+          return;
+        }
         const result = run();
         setBusy(null);
         apply(result);
       }, 20);
     },
-    [apply],
+    [apply, controller, snapshot.activeSessionId],
   );
 
   /** Opens (or reloads) the chat panel for the active session. */
@@ -175,10 +188,10 @@ export function AppShell({ controller, onExit }: AppShellProps): JSX.Element {
     if (!chatInfo.available) {
       setState((current) => ({
         ...current,
-        chat: failChatTurn(
-          current.chat,
-          chatInfo.problem ?? "The Candidate Assistant is unavailable.",
-        ),
+        chat: {
+          ...current.chat,
+          error: chatInfo.problem ?? "The Candidate Assistant is unavailable.",
+        },
       }));
       return;
     }
@@ -356,6 +369,19 @@ export function AppShell({ controller, onExit }: AppShellProps): JSX.Element {
       }
       const result = controller.activate(target.sessionId);
       const nextWorkspace = controller.workspace();
+      // A different session invalidates any assistant turn still streaming for
+      // the previous one; its late events must never land in this view.
+      const switched = result.snapshot.activeSessionId !== snapshot.activeSessionId;
+      if (switched) {
+        turn.current += 1;
+      }
+      const resetChat: ChatSnapshot = {
+        ...emptyChatSnapshot(),
+        sessionId: result.snapshot.activeSessionId,
+      };
+      if (switched) {
+        setChatInfo(resetChat);
+      }
       setSnapshot(result.snapshot);
       setWorkspace(nextWorkspace);
       setState((current) => ({
@@ -369,6 +395,7 @@ export function AppShell({ controller, onExit }: AppShellProps): JSX.Element {
           current.challengeIndex,
           nextWorkspace.challenges.length,
         ),
+        chat: switched ? applyChatSnapshot(current.chat, resetChat) : current.chat,
       }));
       return;
     }

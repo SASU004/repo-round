@@ -312,9 +312,46 @@ logic of its own: the shell renders persisted session state and performs the sam
 
 **Implementation:** `src/tui/chat.ts` holds pure reducers (`emptyChatState`, `applyChatSnapshot`, `insertChatText`, `backspaceChatText`, `beginChatTurn`, `appendChatChunk`, `finishChatTurn`, `failChatTurn`, `scrollChat`, `chatMaxScroll`, `sliceChatLines`); `ChatPanel.tsx` stays presentational; all provider, store and consent handling stays in the reused `src/chat` services behind `controller.ts`.
 
-**Testing:** `tests/tui-chat.test.tsx` (23 tests) covers draft editing and limits, control-character rejection, streaming and failure transitions, session-switch isolation, scroll clamping and wrapping, chat key routing and consent gating, controller chat/consent/inactive/missing/clear behaviour with an injected `openChat`, and `ink-testing-library` shell tests for opening and leaving the panel, sending a question with a streamed answer, provider failures, the consent hint and `Ctrl+L`. `tests/tui.test.tsx` and `tests/tui-workspace.test.tsx` were updated for the extended keymap context and controller interface. `npm test` passes **261 tests, 258 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean.
+**Testing:** `tests/tui-chat.test.tsx` (23 tests) covers draft editing and limits, control-character rejection, streaming and failure transitions, session-switch isolation, scroll clamping and wrapping, chat key routing and consent gating, controller chat/consent/inactive/missing/clear behaviour with an injected `openChat`, and `ink-testing-library` shell tests for opening and leaving the panel, sending a question with a streamed answer, provider failures, the consent hint and `Ctrl+L`. `tests/tui.test.tsx` and `tests/tui-workspace.test.tsx` were updated for the extended keymap context and controller interface. `npm test` passes **261 tests, 258 passed, 0 failed, 3 platform-specific tests skipped on Windows** at the end of M12D; the current full suite is recorded in M12E.
 
 **Limitations:** chat needs a running session and a configured provider - the panel reports the problem but cannot run `repo-round ai config`; cloud consent must be granted with `Ctrl+A` (or by starting with consent), because the TUI cannot prompt mid-turn; scrolling is line-based without a scrollbar; the automated suite uses an injected assistant, so no live provider round-trip runs in CI, and the typed response quality still depends on the user's own model and credentials.
+
+## M12E — Multi-Session Integration & Regression Pass (implemented)
+
+A focused pass over the complete M12 TUI + session architecture, with the four genuine defects found during it fixed and covered by a new integration suite.
+
+- [x] Deferred assessment actions are bound to the session that was active when they were scheduled (`src/tui/AppShell.tsx`): `startTask` captures `snapshot.activeSessionId` and, on the deferred tick, compares it with `controller.load().activeSessionId`. If the active session changed, the action is cancelled with a status-bar message instead of running against a different assessment. This closes the window where pressing `t`/`i`/`s` and switching sessions within ~20 ms could run the action on the wrong session.
+- [x] Switching sessions invalidates in-flight chat (`src/tui/AppShell.tsx`): `activate-selection` now increments the turn counter, resets `chatInfo` and applies an empty snapshot with the new session id, so a reply still streaming for the previous assessment can never render in the new panel.
+- [x] Late chat events are ignored once no turn is in flight (`src/tui/chat.ts`): `finishChatTurn` and `failChatTurn` return the state unchanged when `generating` is false, making the turn counter and the reducer agree. The chat panel error path uses a plain error update instead of `failChatTurn`, so an unavailable snapshot still reports its message.
+- [x] `clearChat` only ever clears the active session (`src/tui/controller.ts`): it refreshes `chat()` first and returns that snapshot when the assistant is unavailable or no assistant is cached, so a cached assistant left over from a previous session cannot have its history deleted by mistake.
+
+**Integration coverage:** `tests/tui-integration.test.tsx` (8 tests) drives the real registry, session store, manifest and conversation store through `createTuiController`, with an injected assistant that only supplies provider/profile/conversation fields:
+
+1. Two sessions coexist; the most recently registered is active; activating each shows only its own challenges.
+2. Switching back restores the correct challenges and remaining time (55 min vs 45 min from different start times/durations).
+3. `inspectStatus` reports the active session's state and remaining time, and `runTests` on one session leaves the other's `session.json` byte-identical.
+4. Chat history is per session; clearing one session's conversation leaves the other's messages and `assistant.json` intact.
+5. Paused, expired and completed sessions report the assistant as unavailable (`chat-session-inactive`, with the reason), resume makes it available again, and a running session still works after visiting inactive ones.
+6. A provider `ChatError` surfaces as `chat-provider-error` with empty messages, leaves `session.json` byte-identical and the workspace intact.
+7. A turn begun in one session is dropped when the snapshot switches (`finishChatTurn`/`failChatTurn` return the same state), while the same turn still completes normally in its own session.
+8. CLI `sessions`, `sessions switch` and `status` still work on the same repository after TUI activation, workspace and chat activity.
+
+**Verification:** `npm run build` clean; `npm test` passes **269 tests, 266 passed, 0 failed, 3 platform-specific tests skipped on Windows** (the 3 skips are pre-existing Windows-only platform cases); `git diff --check` clean.
+
+**Remaining limitations:** the integration suite injects the assistant, so no live provider round-trip runs in CI; the session-switch race is covered at the reducer and controller level rather than by a timed shell test; session creation, pause and resume still happen on the command line; scrolling stays line-based.
+
+## M12F — Final Polish & Compatibility Pass (implemented)
+
+A verification-led pass over the finished Ink TUI: the M12B–M12E behaviour was audited first and only demonstrated gaps were changed.
+
+- [x] UX audit, no speculative redesign: resizing already reflows through `useTerminalSize` (`resize` listener on stdout, `FALLBACK` of 80x24, guarded against missing stream fields); below `40x12` the shell paints "Terminal too small" with "Resize to at least 40 columns by 12 rows, or press q to exit." instead of mangling the layout; the root box is pinned to the live `columns`x`rows`; the title, footer hint and every status-bar segment are truncated with `truncateText`, and chat bodies word-wrap with `wrapText`. Empty and confirmation states were already present: `EMPTY_CHAT_HINT` for a fresh conversation, the `N message(s)` counter, the `thinking...` placeholder while the first chunk is pending, the `Confirm submit (y/n)` status segment, and the "The active session changed, so that action was cancelled." notice. Timer visibility was already covered by the per-second countdown plus the one-shot expiry reload.
+- [x] Graceful exit: `src/index.ts` only assigns `process.exitCode` and never calls `process.exit`; `AppShell.quit()` calls the optional `onExit` hook and then Ink's `exit()`; `run.ts` renders with `exitOnCtrlC: false` so `Ctrl+C` reaches the keymap, and `waitUntilExit()` resolves before the process ends. Exiting mid-generation abandons the stream without writing: conversations are persisted by `askAssistant` only on completion, so a quit cannot leave a half-written turn.
+- [x] Verified non-interactive behaviour (Windows, Node 24): `repo-round --version` -> `0.1.0`, exit 0; `repo-round ui` without a TTY -> the non-interactive message, exit 1; `repo-round ui --help` -> usage, exit 0; `repo-round ui versions` (unknown option) -> error plus help, exit 1; `repo-round sessions` still runs normally, exit 0.
+- [x] CI now covers both supported Node lines: `.github/workflows/ci.yml` matrix is `os: [ubuntu-latest, windows-latest, macos-latest]` x `node: [22, 24]` (previously Node 22 only), so Linux and macOS are exercised by CI on both releases.
+
+**Verification:** the complete suite passes unchanged on both supported runtimes on Windows — Node **v24.13.0** and Node **v22.24.0** (`npx --yes node@22`), each reporting **269 tests, 266 passed, 0 failed, 3 platform-specific skips, 52 suites**. A source scan for APIs newer than Node 22 (`structuredClone`, `Array.fromAsync`, `Object/Map.groupBy`, `Promise.withResolvers`, `process.getBuiltinModule`, `import.meta.dirname`/`filename`, `toSorted`, `toReversed`, `findLast`, `isWellFormed`, `AbortSignal.any`, `using`, `Symbol.dispose`, bare `require(`) found no real usages — only prose in comments and messages. Runtime dependencies resolve cleanly to 12 direct packages (11 libraries plus `zod`); `npm pack --dry-run` reports **135.6 kB packed / 554.7 kB unpacked / 114 files** including `python/source_transformer.py`, and `dist/src/index.js` still starts with `#!/usr/bin/env node`.
+
+**Limitations:** Linux and macOS are verified through the CI matrix rather than a local run, and this pass could not open a real TTY session, so interactive rendering, resize and live provider streaming remain verified by `ink-testing-library` and the injected assistant rather than by hand. The TUI still cannot create, pause or resume sessions, cannot run `repo-round ai config`, and requires `Ctrl+A` consent for cloud providers.
 
 ## Current Status
 
@@ -340,5 +377,7 @@ logic of its own: the shell renders persisted session state and performs the sam
 | M12B Terminal UI Foundation | complete (`src/tui/`, `tests/tui.test.tsx`): persistent Ink shell, session sidebar, panel and status bar over the session registry |
 | M12C Assessment Workspace | complete (`src/tui/workspace.ts`, `WorkspacePanel.tsx`, controller actions, `tests/tui-workspace.test.tsx`): challenge list and statuses, instructions, live countdown, test results and run/inspect/submit actions |
 | M12D Candidate Assistant in the Terminal UI | complete (`src/tui/chat.ts`, `ChatPanel.tsx`, controller chat actions, `tests/tui-chat.test.tsx`): streaming chat panel, per-session history, consent gating and view switching over the existing assistant service |
+| M12E Multi-Session Integration & Regression Pass | complete (`tests/tui-integration.test.tsx`): session-switch safety for deferred actions and in-flight chat, active-session-only clearing, and end-to-end isolation across registry, session store and conversation store |
+| M12F Final Polish & Compatibility Pass | complete: no speculative redesign, verified on Node 22 and 24 with identical results, CI matrix extended to Node 22+24 across Windows/Linux/macOS, non-interactive exits and package contents checked |
 
 Update this table at the end of each milestone.

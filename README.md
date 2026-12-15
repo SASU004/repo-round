@@ -125,6 +125,19 @@ Chat needs a running session and a configured provider (`repo-round ai config`).
 reports a missing provider, a finished session or an absent cloud consent (`Ctrl+A`) rather
 than starting the assistant; history is stored per session and resets when you switch.
 
+The shell follows the terminal as it resizes and asks for at least 40 columns by 12 rows,
+below which it shows a "Terminal too small" notice instead of a broken layout. Exiting with
+`q` or `Ctrl+C` leaves the session files untouched; an answer still streaming is simply
+abandoned, because the conversation is only written once a turn completes. The workspace is
+verified on Node.js 22 and 24 on Windows, with Linux and macOS covered by the CI matrix, and
+`repo-round ui` still refuses to start without an interactive terminal.
+
+Every session keeps its own challenges, timer, progress and chat history. Switching sessions
+restores the selected session's state, and an assessment action (`t`, `i`, `s`) or an assistant
+reply that was still in flight for the previous session is discarded instead of being applied
+to the new one. Paused, expired and completed sessions still open in the workspace but report
+the assistant as unavailable until the session is running again.
+
 ## AI configuration (optional)
 
 Two independent profiles can be configured:

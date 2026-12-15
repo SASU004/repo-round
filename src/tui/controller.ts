@@ -347,9 +347,12 @@ export function createTuiController(options: TuiControllerOptions): TuiControlle
   };
 
   const clearChat = (): ChatSnapshot => {
+    // Refresh first: the cached assistant may belong to a session that is no
+    // longer active, and clearing must only ever touch the active session.
+    const info = chat();
     const session = assistant;
-    if (!session) {
-      return chat();
+    if (!info.available || !session) {
+      return info;
     }
     try {
       session.conversation = clearConversation(

@@ -29,6 +29,9 @@ The CLI implementation language is independent of the assessed language.
 10. **Session manager + timer** — persists metadata, computes remaining time.
 11. **Evaluator** — executes prepared existing and private generated tests per challenge and computes transparent test-based statistics.
 12. **Report generator** — writes deterministic `results/report.json` and `results/report.md`.
+13. **Terminal workspace** — optional Ink shell (`src/tui/`) with a session sidebar, content
+    panel and status bar. Presentation only: it reads the session registry and activates an
+    existing session, and every other workflow stays on the command line.
 
 CLI logic stays separate from generation logic so a future editor integration
 could reuse the core. No extension is built in the MVP.
@@ -616,6 +619,9 @@ candidate-facing summary — difficulty, budget and dependency structure — sta
 `assessment-manifest.json`; no plan artifact is ever copied into `candidate-workspace/`.
 
 - The session directory lives beside the source project, never inside it.
+- With `repo-round start --session <id>` the session directory lives in
+  `<parent>/repo-round-sessions/<id>/` beside the project, and `registry.json` in that root
+  tracks the active session. The original single-session sibling layout stays valid.
 - An existing session directory is refused, not silently overwritten.
 - `session.json` lives outside `candidate-workspace` and is replaced atomically on every
   lifecycle/test update.
@@ -893,10 +899,12 @@ corrupt an assessment session. Tests and final evaluation never require an LLM.
 - `src/session/` owns lifecycle metadata, timer calculations, test execution and
   submission transitions; the CLI is a thin synchronous wrapper.
 - `session.json` stores schema version, assessment ID, lifecycle state (`preparing`,
-  `running`, `submitted`, `expired`, `failed`), created/start/update timestamps,
-  configured duration, deadline, submission/expiry timestamps, late-submission flag,
-  challenge count, relative workspace/manifest paths, test framework availability and the
-  last test run.
+  `running`, `paused`, `submitted`, `expired`, `completed`, `failed`), created/start/update
+  timestamps, configured duration, deadline, submission/expiry timestamps, late-submission
+  flag, challenge count, relative workspace/manifest paths, test framework availability and
+  the last test run. Optional `pausedAt`, `pausedRemainingMs` and `completedAt` are written
+  only when a session is paused or completed, so single-session files from earlier versions
+  still validate.
 - `start` creates the timer only after analysis, workspace generation, assignment and test
   preparation succeed. `session.json` is written inside the staging directory before the
   session is atomically published. The default duration is 60 minutes; `--duration`
@@ -915,6 +923,75 @@ corrupt an assessment session. Tests and final evaluation never require an LLM.
   delete a saved session before starting another.
 - No background daemon or terminal UI dependency is required. This remains a local
   practice timer, not tamper-proof proctoring.
+
+## Multi-Session Management
+
+Several assessments of the same repository can coexist. Session management is a storage and
+resolution concern only: it reuses the existing per-session directory layout, timer
+derivation and evaluation pipeline instead of introducing a second assessment engine.
+
+- `src/session/registry.ts` owns a registry root that is a sibling of the assessed repository
+  (`<parent>/repo-round-sessions/`), so the repository under assessment is still only read.
+  `registry.json` (schema version 1) records `activeSessionId` and an ordered list of
+  `{sessionId, createdAt}` entries. Each session keeps its own state in its own
+  `session.json`; the registry never duplicates lifecycle data.
+- `registry.json` is written with the same atomic temp-file replacement used for
+  `session.json`, and is validated on read. A malformed registry fails with
+  `corrupted-session` and is never silently rewritten.
+- Session identifiers become directory names, so `validateSessionId` accepts only
+  `[A-Za-z0-9][A-Za-z0-9._-]*` up to 64 characters. `repo-round start --session <id>`
+  reserves the identifier before generation (`session-exists` on a duplicate or on an
+  existing session directory), creates the assessment in that directory and then marks it
+  active. Without `--session` the original single-session workflow is unchanged.
+- `src/session/lifecycle.ts` implements pause, resume and complete on a session
+  **directory**, so the operations work for both registry sessions and legacy
+  single-session directories.
+- Pausing freezes the timer: `pausedAt` plus `pausedRemainingMs` replace the deadline, and
+  `remainingMilliseconds` returns the frozen value. Because `reconcileSession` only expires
+  running sessions, a paused session never becomes `expired`. Resuming recomputes
+  `deadline = now + pausedRemainingMs`, so paused wall-clock time is not charged to the
+  candidate. Completing a session preserves its state, timer and chat history.
+- Resolution order (`resolveSessionDirectory`) is: an enclosing directory that already
+  contains `session.json`, then the registry's active session, then the legacy
+  `repo-round-session` sibling. Commands run inside an assessment directory therefore always
+  target that session, regardless of which session is globally active. `status`, `test`,
+  `submit`, `report`, `chat` and evaluation all resolve through this function.
+- Session isolation is structural: state, tests, reports and chat history
+  (`conversations/assistant.json`) live under each session directory, so operations on one
+  session cannot read or mutate another. A corrupt registry is swallowed during resolution so
+  it cannot hide a reachable legacy session.
+- `repo-round sessions` lists known sessions with state, challenge count and remaining time,
+  marks the active one, and provides `switch <id>`, `pause [id]`, `resume [id]` and
+  `complete [id]`. Lifecycle commands without an identifier target the resolved session, so
+  they never act on an unrelated session by accident. Listing is read-only and tolerates a
+  session whose metadata is unreadable by reporting it instead of failing.
+
+## Terminal UI
+
+- `repo-round ui` is an optional Ink 8 + React 19 workspace. `src/index.ts` dispatches it
+  before the synchronous command layer, and `src/tui/run.ts` gates it on stdin/stdout being
+  TTYs with raw-mode support. Without a TTY it prints a short explanation and exits 1, so
+  piped, scripted and CI invocations never hang. Every other command is unchanged.
+- Components are presentational. `src/tui/controller.ts` is the only TUI module that touches
+  the session registry (`findSessionRoot`, `defaultSessionRoot`, `listSessions`,
+  `activateSession`); `keymap.ts` maps keys to actions plus the pure navigation reducer;
+  `layout.ts` holds truncation, sidebar sizing and list windowing; `format.ts` builds the
+  sidebar rows, panel lines and status text. `AppShell.tsx` owns view state only and receives a
+  `TuiController`, so it can be rendered against a stub in tests.
+- The shell is persistent: header, session sidebar, content panel, status bar and shortcut
+  line. The sidebar lists every known session with its active marker and state; the content
+  panel shows the selected session's persisted facts (state, remaining time, challenge count,
+  created time, directory) or the shortcut list. No challenge, test, report or chat screens
+  exist yet, and the panel says so.
+- Keys: `Up`/`k` and `Down`/`j` move the session cursor, `Enter` activates the selected session,
+  `Tab` toggles focus between sidebar and panel, `r` reloads from disk, `?` toggles the
+  shortcut list, `Esc` closes it, and `q`/Ctrl+C exit. Moving the cursor never writes anything;
+  only `Enter` changes the registry's active identifier.
+- Resizing is handled by `useTerminalSize`, which listens for stdout `resize` events and falls
+  back to 80x24 when the stream reports no size. Below 40 columns by 12 rows the shell shows a
+  resize hint, and every row is clipped with `truncateText` so no frame wraps unpredictably.
+- Exit unmounts Ink, which restores the cursor and raw-mode state. A corrupt registry or a
+  failed activation is reported in the panel and status bar instead of crashing the shell.
 
 ## Evaluation and Reporting
 

@@ -249,6 +249,41 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 
 **Testing:** `npm test` passes **184 tests, 181 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean. Linux/macOS CI parity is covered by the matrix but was not executed locally. Known limitation: combination tests are still derived from each component's own explicit doctest examples; no synthetic assertion merging or LLM-authored combination test bodies were added.
 
+## M11E - Multi-Session Management (backend complete; no TUI)
+
+- [x] Session registry (`src/session/registry.ts`): `registry.json` with `activeSessionId` and ordered `{sessionId, createdAt}` entries, atomic writes, read-time validation and `corrupted-session` on malformed content. The registry root (`repo-round-sessions/`) is a sibling of the assessed repository, so the original repository is still never modified.
+- [x] Named sessions through `repo-round start --session <id>`: identifiers are validated (`invalid-option`), reserved before generation (`session-exists` for duplicates or existing directories) and marked active after the session is published. Starting without `--session` keeps the original single-session behaviour and layout.
+- [x] Independent per-session state, timer, progress and chat history: each session keeps its own `session.json`, candidate workspace, tests, reports and `conversations/assistant.json`. No cross-session reads or writes exist.
+- [x] Lifecycle operations (`src/session/lifecycle.ts`): `pauseSession` freezes the timer into `pausedAt` + `pausedRemainingMs`, `resumeSession` restarts it from the frozen remainder (`deadline = now + remaining`), `completeSession` closes running, paused, submitted or expired sessions. Paused sessions never expire because reconciliation stays running-only. `SessionState` gained `paused` and `completed`; the new session fields are optional so existing `session.json` files still validate.
+- [x] Resolution (`resolveSessionDirectory`): an enclosing directory containing `session.json` wins, then the registry's active session, then the legacy `repo-round-session` sibling. Wired into `status`, `test`, `submit`, `report`, evaluation and chat; `start` intentionally still uses `findSessionDirectory` so a new session can be created while another is active.
+- [x] CLI surface: `repo-round sessions` lists sessions with state, challenge count, remaining time and the active marker; `sessions switch <id>`, `sessions pause [id]`, `sessions resume [id]` and `sessions complete [id]` act on the named or resolved session. Help text, command help and error titles were updated. No TUI components were added.
+
+**Testing:** `tests/multi-session.test.ts` covers registry persistence across fresh reads, independent timers/progress for two sessions, switching the active session while an enclosing session directory still resolves to itself, lifecycle isolation (pausing one session leaves the other running, the frozen timer does not advance while paused, resuming restores exactly the frozen remainder, completing one session does not touch another, distinct chat conversation paths), error handling (duplicate identifier, unknown session, invalid identifier, invalid state transitions, repeated completion, corrupt registry), legacy single-session discovery and the CLI surface. `npm test` passes **192 tests, 189 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean.
+
+**Limitations:** session management has no TUI yet (CLI only); the registry is a single local file with no locking beyond atomic replacement, so concurrent `repo-round` processes are not coordinated; switching sessions does not move or copy any data, it only changes which session resolution selects; and there is no `sessions delete`/`rename`, so retiring a session means removing its directory manually.
+
+## M12B - Terminal UI Foundation (implemented; no assessment screens)
+
+Builds an interactive workspace on top of the M11E session registry without adding business
+logic of its own: the shell renders persisted session state and performs the same activation as
+`repo-round sessions switch`.
+
+- [x] Persistent application shell (`src/tui/AppShell.tsx`): header, body and footer stay mounted while the sidebar, panel and status bar update in place.
+- [x] Session sidebar (`src/tui/components/Sidebar.tsx`): every known session with its active marker and state, a cursor row, and windowing so long lists stay usable in a short terminal.
+- [x] Main content panel (`src/tui/components/ContentPanel.tsx`): the selected session's persisted facts (state, remaining time, challenge count, created time, directory) plus the shortcut list, an empty state and a registry-error state. No challenge, test, report or chat screens.
+- [x] Keyboard navigation and shortcuts (`src/tui/keymap.ts`): `Up`/`k`, `Down`/`j`, `Enter`, `Tab`, `r`, `?`, `Esc`, `q` and `Ctrl+C`, resolved by a pure keymap plus a pure navigation reducer so shortcuts are tested without a terminal.
+- [x] Session selection and switching: the cursor only moves; `Enter` calls `activateSession` through `src/tui/controller.ts`, which is the only TUI module allowed to touch the registry. Moving the cursor never writes anything.
+- [x] Status bar (`src/tui/components/StatusBar.tsx`): application state, session count, active session, focus, selected-but-not-active session and the last action message.
+- [x] Terminal resizing (`src/tui/hooks/useTerminalSize.ts`, `src/tui/layout.ts`): subscribes to stdout `resize`, falls back to 80x24, clips every row, and shows a resize hint below 40x12.
+- [x] Graceful exit: `q`/`Ctrl+C` unmount Ink, which restores the cursor and raw-mode state; the shell also catches rendering and controller failures instead of throwing.
+- [x] CLI integration: `repo-round ui` is dispatched from `src/index.ts` before the synchronous command layer, registered in `COMMANDS`, and documented in `helpText`, command help and the README. Existing commands, parsing and errors are unchanged.
+
+**Implementation:** Ink 8 with React 19 (`ink`, `react` as runtime dependencies; `@types/react` and `ink-testing-library` as dev dependencies) and `"jsx": "react-jsx"` in `tsconfig.json`. Layering keeps business logic out of components: `controller.ts` (registry access), `keymap.ts` (keys and navigation), `layout.ts` (truncation, sizing, windowing), `format.ts` (all display text), `run.ts` (TTY gate and Ink lifecycle). `src/tui/run.ts` refuses to start without a TTY so pipes and CI never hang, and `runCli(["ui"])` still returns a helpful message if the command layer is reached directly.
+
+**Testing:** `tests/tui.test.tsx` (26 tests) covers key mapping and help dismissals, selection clamping and initial focus on the active session, layout budgets, list windowing and small-terminal detection, presentation rows with empty and broken states, controller loading/switching/unknown-session/corrupt-registry behaviour, live shell rendering with simulated keypresses (arrow keys, `Enter`, `Tab`, `?`, `Esc`, `r`, `q`, `Ctrl+C`) through `ink-testing-library`, and the non-TTY entry-point gate. `npm test` passes **219 tests, 216 passed, 0 failed, 3 platform-specific tests skipped on Windows**; `npm run build` and `git diff --check` are clean. Keyboard behaviour was verified through the Ink test harness, not a real terminal.
+
+**Limitations:** the workspace only lists, inspects and activates sessions - create, pause, resume and complete stay on the command line; no assessment, test, report or chat screens exist yet; the TTY gate means headless CI cannot exercise the real terminal loop, so interaction is proven by simulated keypresses; resizing is verified by the size hook and layout maths rather than a live resize event; and adding Ink brings React and the `yoga-layout` WASM renderer in as runtime dependencies.
+
 ## Current Status
 
 | Milestone | Status |
@@ -269,5 +304,7 @@ passes 31/33 (2 platform-specific tests skipped on Windows).
 | M10 Final Integration, Reliability & npm Release | complete |
 | M11 Difficulty-Aware Interconnected Assessment Engine | implemented (`src/plan/`, `--difficulty`) |
 | M11D Multi-Component Ownership, Extended Dependencies & Combination Tests | complete (`tests/m11d.test.ts`) |
+| M11E Multi-Session Management | backend complete, CLI only (`src/session/registry.ts`, `src/session/lifecycle.ts`, `tests/multi-session.test.ts`); no TUI |
+| M12B Terminal UI Foundation | persistent Ink shell, session sidebar, content panel and status bar over the session registry (`src/tui/`, `tests/tui.test.tsx`); no assessment screens |
 
 Update this table at the end of each milestone.

@@ -17,6 +17,7 @@ import {
   getSessionStatus,
   listSessions,
   pauseSession,
+  registerSession,
   resolveSessionDirectory,
   resumeSession,
   runSessionTests,
@@ -26,6 +27,7 @@ import {
   validateSessionId,
   type StartAssessmentResult,
 } from "../session/index.js";
+import { NON_INTERACTIVE_UI_MESSAGE } from "../tui/messages.js";
 import {
   createCredentialStore,
   runConfigShow,
@@ -64,6 +66,11 @@ export const COMMANDS: Command[] = [
     name: "sessions",
     description: "List, switch and manage independent assessment sessions.",
     summary: "repo-round sessions [list|switch <id>|pause [id]|resume [id]|complete [id]]",
+  },
+  {
+    name: "ui",
+    description: "Open the interactive terminal workspace (requires a TTY).",
+    summary: "repo-round ui",
   },
   {
     name: "chat",
@@ -160,6 +167,8 @@ Options:
   --difficulty <level>  easy, medium or hard. Builds a difficulty-aware,
                         interconnected plan with localized edits.
   --challenges <count>  Challenge count for the plan (requires --difficulty).
+  --session <id>        Create the assessment in a named session so several
+                        assessments can coexist and be switched between.
   --ai                  Enable AI enrichment for start and consent to sending
                         repository-derived context to the cloud provider;
                         grants the same consent for chat.
@@ -174,8 +183,12 @@ Run "repo-round <command> --help" for command-specific usage.
 function commandHelp(command: Command): string {
   const options =
     command.name === "start"
-      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60, or the\n                        difficulty-derived budget).\n  --difficulty <level>  easy, medium or hard. Builds a difficulty-aware,\n                        interconnected plan with localized edits.\n  --challenges <count>  Challenge count for the plan (requires --difficulty).\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
-      : command.name === "chat"
+      ? "\nOptions:\n  --duration <minutes>  Assessment length (default: 60, or the\n                        difficulty-derived budget).\n  --difficulty <level>  easy, medium or hard. Builds a difficulty-aware,\n                        interconnected plan with localized edits.\n  --challenges <count>  Challenge count for the plan (requires --difficulty).\n  --session <id>        Create the assessment in a named session that can be\n                        listed, switched, paused, resumed or completed.\n  --ai                  Enable AI enrichment and consent to sending\n                        repository-derived context to the configured provider.\n"
+      : command.name === "sessions"
+        ? "\nUsage:\n  repo-round sessions [list]\n  repo-round sessions switch <id>\n  repo-round sessions pause [id]\n  repo-round sessions resume [id]\n  repo-round sessions complete [id]\n\nWith no subcommand, lists every known session. Lifecycle commands target the\nnamed session, or the active session when no identifier is given.\n"
+        : command.name === "ui"
+          ? "\nUsage:\n  repo-round ui\n\nOpens the interactive workspace: a session sidebar, a content panel and a\nstatus bar. Requires a TTY; every non-interactive command keeps working\nwithout it. Press ? inside the workspace for the shortcut list.\n"
+          : command.name === "chat"
         ? "\nUsage:\n  repo-round chat [--ai]\n\nOptions:\n  --ai  Consent to sending candidate context to a cloud provider.\n"
         : command.name === "test" || command.name === "submit"
         ? "\nOptions:\n  --timeout <seconds>  Test/evaluation timeout (default: 300).\n"
@@ -282,7 +295,7 @@ function parseStart(args: string[]): {
       "--challenges requires --difficulty so the count can be budgeted.",
     );
   }
-  return { duration, difficulty, challenges, ai };
+  return { duration, difficulty, challenges, session, ai };
 }
 
 function parseTimeout(
@@ -376,6 +389,101 @@ function findCommand(name: string): Command | undefined {
   return COMMANDS.find((command) => command.name === name);
 }
 
+/**
+ * Resolves an explicitly named session directory, refusing identifiers that are
+ * malformed or unknown so the CLI never operates on an unintended directory.
+ */
+function namedSessionDirectory(root: string, sessionId: string): string {
+  const id = validateSessionId(sessionId);
+  const directory = sessionDirectoryFor(root, id);
+  if (!existsSync(join(directory, SESSION_FILENAME))) {
+    throw new SessionError(
+      "session-not-found",
+      `No session named "${id}" exists in ${root}. Run \`repo-round sessions list\` to see available sessions.`,
+    );
+  }
+  return directory;
+}
+
+/**
+ * Handles `repo-round sessions [list|switch|pause|resume|complete]`. Every
+ * operation targets either an explicitly named session or the active session,
+ * so unrelated sessions are never touched.
+ */
+function runSessionsCommand(
+  command: Command,
+  args: string[],
+  cwd: string,
+  now: () => Date,
+  write: Write,
+): number {
+  if (args[0] === "-h" || args[0] === "--help") {
+    write(commandHelp(command));
+    return 0;
+  }
+  const subcommand = args[0] ?? "list";
+  const root = findSessionRoot(cwd) ?? defaultSessionRoot(cwd);
+
+  if (subcommand === "list") {
+    if (args.length > 1) {
+      throw new CliUsageError(`Unexpected argument for sessions list: ${args[1]}`);
+    }
+    write(formatSessionList(listSessions(root, now()), now()));
+    return 0;
+  }
+
+  if (subcommand === "switch") {
+    const sessionId = args[1];
+    if (!sessionId) {
+      throw new CliUsageError("sessions switch requires a session identifier.");
+    }
+    if (args.length > 2) {
+      throw new CliUsageError(
+        `Unexpected argument for sessions switch: ${args[2]}`,
+      );
+    }
+    const registry = activateSession(root, sessionId, now());
+    write(
+      `Repo Round - Sessions\n\nActive session: ${registry.activeSessionId}\n`,
+    );
+    return 0;
+  }
+
+  if (
+    subcommand === "pause" ||
+    subcommand === "resume" ||
+    subcommand === "complete"
+  ) {
+    const sessionId = args[1];
+    if (args.length > 2) {
+      throw new CliUsageError(
+        `Unexpected argument for sessions ${subcommand}: ${args[2]}`,
+      );
+    }
+    const directory = sessionId
+      ? namedSessionDirectory(root, sessionId)
+      : resolveSessionDirectory(cwd);
+    if (!directory) {
+      throw new SessionError(
+        "session-not-found",
+        "No assessment session was found. Run `repo-round start` inside a Python project to begin.",
+      );
+    }
+    const result =
+      subcommand === "pause"
+        ? pauseSession(directory, now())
+        : subcommand === "resume"
+          ? resumeSession(directory, now())
+          : completeSession(directory, now());
+    write(formatLifecycleResult(subcommand, result));
+    return 0;
+  }
+
+  throw new CliUsageError(
+    `Unknown sessions subcommand: ${subcommand}. Use "list", "switch", "pause", "resume" or "complete".`,
+  );
+}
+
 export function runCli(
   argv: string[],
   write: Write = (text) => {
@@ -414,11 +522,19 @@ export function runCli(
         }
         throw error;
       }
+      const sessionId = parsedDuration.session;
+      const sessionRoot = sessionId ? defaultSessionRoot(cwd) : null;
+      if (sessionRoot && sessionId) {
+        assertSessionAvailable(sessionRoot, sessionId);
+      }
       const result = startAssessment({
         cwd,
         durationMinutes: parsedDuration.duration,
         difficulty: parsedDuration.difficulty,
         challengeCount: parsedDuration.challenges,
+        ...(sessionRoot && sessionId
+          ? { outputDirectory: sessionDirectoryFor(sessionRoot, sessionId) }
+          : {}),
         now,
         ai: {
           enabled: parsedDuration.ai,
@@ -428,8 +544,20 @@ export function runCli(
           generator: runtime.assessmentAi,
         },
       });
+      if (sessionRoot && sessionId) {
+        registerSession(sessionRoot, sessionId, result.session.createdAt, now());
+      }
       write(formatStart(result));
+      if (sessionRoot && sessionId) {
+        write(
+          `The session "${sessionId}" is now active. Switch sessions with \`repo-round sessions switch <id>\`.\n`,
+        );
+      }
       return 0;
+    }
+
+    if (command.name === "sessions") {
+      return runSessionsCommand(command, args, cwd, now, write);
     }
 
     if (command.name === "chat") {
@@ -572,6 +700,18 @@ export function runCli(
       );
     }
 
+    if (command.name === "ui") {
+      // The interactive shell is launched from the executable entry point, which
+      // can await Ink before falling back to this synchronous command layer.
+      write(
+        formatFailure(
+          "Terminal UI unavailable",
+          new Error(NON_INTERACTIVE_UI_MESSAGE),
+        ),
+      );
+      return 1;
+    }
+
     write(`Unknown command: ${command.name}\n\n${helpText(getVersion())}`);
     return 1;
   } catch (error) {
@@ -586,7 +726,11 @@ export function runCli(
               ? "Report unavailable"
               : command.name === "config"
                 ? "AI configuration failed"
-                : "Status unavailable";
+                : command.name === "sessions"
+                  ? "Session command failed"
+                  : command.name === "ui"
+                    ? "Terminal UI unavailable"
+                    : "Status unavailable";
     write(formatFailure(title, error));
     return 1;
   }

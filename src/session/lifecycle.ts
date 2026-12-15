@@ -74,7 +74,7 @@ export function resumeSession(
     updatedAt: now.toISOString(),
   };
   writeSessionAtomic(sessionDirectory, resumed);
-  return { sessionDirectory, session, outcome: "resumed" };
+  return { sessionDirectory, session: resumed, outcome: "resumed" };
 }
 
 /**
@@ -104,7 +104,7 @@ export function completeSession(
     updatedAt: now.toISOString(),
   };
   writeSessionAtomic(sessionDirectory, completed);
-  return { sessionDirectory, session, outcome: "completed" };
+  return { sessionDirectory, session: completed, outcome: "completed" };
 }
 
 export function formatLifecycleResult(

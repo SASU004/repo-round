@@ -74,7 +74,9 @@ not require a specific IDE or extension.
 
 | Command | Description |
 | --- | --- |
-| `repo-round start [--duration <minutes>] [--difficulty <easy\|medium\|hard>] [--challenges <count>] [--ai]` | Analyse the current repository and start an assessment. `--difficulty` builds a difficulty-aware plan with a derived budget and localized edits; `--challenges` sets its count and must fit the budget. `--ai` grants consent for cloud AI enrichment. |
+| `repo-round start [--duration <minutes>] [--difficulty <easy\|medium\|hard>] [--challenges <count>] [--session <id>] [--ai]` | Analyse the current repository and start an assessment. `--difficulty` builds a difficulty-aware plan with a derived budget and localized edits; `--challenges` sets its count and must fit the budget. `--session` creates the assessment in a named session that can be listed and switched. `--ai` grants consent for cloud AI enrichment. |
+| `repo-round sessions [list\|switch <id>\|pause [id]\|resume [id]\|complete [id]]` | List sessions with state and remaining time, switch the active session, or pause, resume and complete one. |
+| `repo-round ui` | Open the interactive terminal workspace (requires a TTY). |
 | `repo-round status` | Show assessment state, remaining time and last test run. |
 | `repo-round test [--timeout <seconds>]` | Run the assessment tests in the candidate workspace. |
 | `repo-round submit [--timeout <seconds>]` | Submit once, evaluate and write JSON and Markdown reports. |
@@ -82,6 +84,22 @@ not require a specific IDE or extension.
 | `repo-round chat [--ai]` | Start the read-only Candidate Assistant for a running assessment. |
 | `repo-round config [show\|test]` | Configure AI profiles, inspect them, or test connectivity. |
 | `repo-round --version` | Print the installed version. |
+
+## Terminal workspace (optional)
+
+`repo-round ui` opens an interactive workspace built with Ink: a persistent shell with a
+session sidebar, a content panel, a status bar and a shortcut line. It reads and activates
+existing sessions only, requires an interactive terminal, and leaves every other command
+untouched.
+
+| Key | Action |
+| --- | --- |
+| `Up` / `k`, `Down` / `j` | Move the session cursor |
+| `Enter` | Switch to the selected session |
+| `Tab` | Toggle focus between the sidebar and the panel |
+| `r` | Reload sessions from disk |
+| `?` / `Esc` | Show or close the shortcut list |
+| `q` / `Ctrl+C` | Exit the workspace |
 
 ## AI configuration (optional)
 
